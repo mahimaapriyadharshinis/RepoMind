@@ -71,6 +71,37 @@ def test_parse_source_empty_file() -> None:
     assert parse_source("", file_path="empty.py") == []
 
 
+def test_parse_source_skips_typing_overload_stubs() -> None:
+    code = textwrap.dedent(
+        '''\
+        import typing
+        from typing import overload
+
+        @overload
+        def convert(x: int) -> str: ...
+
+        @typing.overload
+        def convert(x: str) -> bytes: ...
+
+        def convert(x: int | str) -> str | bytes:
+            """Real implementation."""
+            return str(x) if isinstance(x, int) else x.encode()
+
+        class Box:
+            @overload
+            def get(self, key: int) -> str: ...
+
+            def get(self, key: int) -> str:
+                return str(key)
+        '''
+    )
+    chunks = parse_source(code, file_path="ov.py")
+    ids = [chunk.id for chunk in chunks]
+    assert len(ids) == len(set(ids))
+    assert ids == ["ov.py::convert", "ov.py::Box", "ov.py::Box.get"]
+    assert chunks[0].docstring == "Real implementation."
+
+
 def test_parse_repo_records_commit_and_counts(tmp_path: Path) -> None:
     import subprocess
 

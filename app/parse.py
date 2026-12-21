@@ -34,6 +34,20 @@ class Chunk:
     code: str
 
 
+def _is_overload(span_node: Node, source_bytes: bytes) -> bool:
+    """Return True if a decorated definition is a typing @overload stub."""
+    if span_node.type != "decorated_definition":
+        return False
+    for child in span_node.named_children:
+        if child.type != "decorator":
+            continue
+        expr = source_bytes[child.start_byte : child.end_byte].decode("utf-8")
+        name = expr.lstrip("@").strip().split("(", 1)[0].strip()
+        if name == "overload" or name.endswith(".overload"):
+            return True
+    return False
+
+
 def _extract_docstring(def_node: Node, source_bytes: bytes) -> str:
     """Return the docstring of a function/class node, or an empty string."""
     body = def_node.child_by_field_name("body")
@@ -106,6 +120,8 @@ def _walk_block(
     """Recursively collect class, method, and function definitions from a block."""
     for child in block.named_children:
         if child.type == "decorated_definition":
+            if _is_overload(child, source_bytes):
+                continue
             span_node = child
             def_node = child.child_by_field_name("definition")
             if def_node is None:
