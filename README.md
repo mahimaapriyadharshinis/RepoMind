@@ -1,6 +1,6 @@
 # RepoMind
 
-A plain-Python code question-answering (RAG) system over [`psf/requests`](https://github.com/psf/requests) with cited answers, citation verification, and call-graph-aware retrieval evaluation.
+A plain-Python code question-answering (RAG) system over [`psf/requests`](https://github.com/psf/requests) with cited answers, citation line-range checking, and call-graph-aware retrieval evaluation.
 
 **Core experiment:** Does following 1-hop function calls retrieve more of the right code than hybrid search (BM25 + dense vectors + RRF) alone?
 
@@ -16,9 +16,10 @@ Indexing (once):
 Answering (per question):
   BM25 top 20 + Vector top 20
     -> Reciprocal Rank Fusion: score = sum(1 / (60 + rank))
-    -> top 5 seeds + up to 15 unique 1-hop call neighbors (max 20 candidates)
-    -> BGE cross-encoder reranker -> top 8 chunks (app/retrieve.py)
-    -> strict grounded prompt -> swappable LLM -> citation check / refusal (app/answer.py)
+    -> hybrid_calls: fuse up to 15 query-ranked 1-hop neighbors of top 5 seeds via RRF
+    -> hybrid_calls_rerank: keep all 20 hybrid hits + up to 15 query-ranked 1-hop neighbors
+       -> BGE cross-encoder reranker -> top 8 chunks (app/retrieve.py)
+    -> strict grounded prompt -> swappable LLM -> citation span check / refusal (app/answer.py)
 ```
 
 No LangChain, LangGraph, agents, or Neo4j — just plain, readable Python with unit tests.
@@ -73,7 +74,8 @@ Copy-Item .env.example .env
 ### 3. Clone `psf/requests` and build all local indexes
 
 ```powershell
-git clone --depth 1 https://github.com/psf/requests.git data/requests
+git clone https://github.com/psf/requests.git data/requests
+git -C data/requests checkout 76dfda3dbbe33933fa68700320ad889a3b97aa6a
 .venv\Scripts\python.exe -m app.parse --repo data/requests --source-subdir src/requests --out data/chunks.json
 .venv\Scripts\python.exe -m app.index --chunks data/chunks.json --out-dir data
 .venv\Scripts\python.exe -m app.callgraph --chunks data/chunks.json --out data/callgraph.json
@@ -105,13 +107,17 @@ Terminal 2 (Streamlit UI):
 .venv\Scripts\python.exe -m app.answer "How does Requests decide whether to follow a redirect?" --mode hybrid_calls_rerank
 ```
 
-### 7. Run FastAPI with Docker
+### 7. Run with Docker
 
-Mount your pre-built `data/` directory and pass `.env` at runtime (neither is baked into the image):
+Mount your pre-built `data/` directory and pass `.env` at runtime (neither is baked into the image). The default command starts the **FastAPI backend**; override it to launch the Streamlit UI from the same image:
 
 ```bash
 docker build -t repomind .
 docker run --rm -p 8000:8000 --env-file .env -v "$(pwd)/data:/app/data" repomind
+
+# Optional: run Streamlit UI in a second container
+docker run --rm -p 8501:8501 -e REPOMIND_API_URL=http://host.docker.internal:8000 -v "$(pwd)/data:/app/data" repomind \
+  streamlit run ui/streamlit_app.py --server.address 0.0.0.0
 ```
 
 ## Evaluation (Fill With Your Own 50 Questions)
@@ -136,16 +142,20 @@ To run the real experiment:
 | `hybrid_rerank` | TBD | TBD | TBD | TBD |
 | `hybrid_calls_rerank` | TBD | TBD | TBD | TBD |
 
+## Demo Screenshot
+
+_TODO: add a screenshot of the live Streamlit UI showing a checked citation expanded and a refusal banner._
+
 ## Key Engineering Decisions & Indexed Repo Stats
 
-Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`src/requests/`, **19 files → 307 chunks**: 84 functions, 177 methods, 46 classes; **0** line-range mismatches across all 307 chunks).
+Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`src/requests/`, **19 files → 287 unique chunks** after skipping 20 `@overload` stubs; **0** duplicate IDs and **0** line-range mismatches).
 
-- **AST chunking over character slicing (`app/parse.py`):** Preserves complete functions, decorated methods (`@property`, `@staticmethod`), docstrings, and exact 1-indexed line bounds.
+- **AST chunking over character slicing (`app/parse.py`):** Preserves complete functions, decorated methods (`@property`, `@staticmethod`), docstrings, and exact 1-indexed line bounds while skipping `typing.overload` stubs.
 - **Metadata header first (`app/index.py`):** Prepends `file`, `kind`, `name`, and `docstring` before raw code so 512-token embedding/reranker limits never drop the identity of large classes (e.g., `HTTPAdapter` is 591 lines).
 - **Code-aware BM25 tokenization (`app/index.py`):** Keeps full identifiers alongside `snake_case` and `CamelCase` sub-tokens, stored as safe readable JSON (`data/bm25.json`) instead of `pickle`.
-- **Conservative static call graph (`app/callgraph.py`):** Resolved **155 unique high-confidence edges** (`direct=98`, `self=71`, including same-file mixin lookup like `Session(SessionRedirectMixin)`) while explicitly skipping **350** non-self attribute calls, **382** unknown/builtin calls, and **12** ambiguous matches.
-- **2-stage Bi-Encoder + Cross-Encoder funnel (`app/retrieve.py`):** Fast retrieval (`bge-small-en-v1.5` + BM25 + RRF + 1-hop call expansion → ≤20 candidates) followed by `bge-reranker-base` (→ top 8).
-- **3-layer grounding defense (`app/answer.py`):** Pre-LLM weak-evidence probability gate (`0.0–1.0` sigmoid scale from `CrossEncoder`), strict `INSUFFICIENT_EVIDENCE` prompt, and regex citation span checker verifying every `[file:start-end]` falls inside a retrieved chunk.
+- **Conservative static call graph (`app/callgraph.py`):** Resolved **210 unique high-confidence edges** (`direct=110`, `self=71`, `ctor=55`, including same-file mixin lookup like `Session(SessionRedirectMixin)` and unique constructor-to-`__init__` links) while explicitly skipping **350** non-self attribute calls (e.g., `adapter.send` where `adapter` comes from `get_adapter()`), **327** unknown/builtin calls, and **0** ambiguous matches.
+- **Fair 2-stage Bi-Encoder + Cross-Encoder ablation (`app/retrieve.py`):** Both `hybrid_rerank` and `hybrid_calls_rerank` receive the exact same top-20 hybrid candidates; the call-aware variant adds up to 15 unique, BM25-ranked 1-hop neighbors of the top 5 seeds on top before `bge-reranker-base` selects the best 8. Without reranking, `hybrid_calls` fuses those neighbors as a third RRF list so they can enter the top 5.
+- **3-layer grounding defense (`app/answer.py`):** Pre-LLM weak-evidence probability gate (`0.0–1.0` sigmoid scale from `CrossEncoder`), strict `INSUFFICIENT_EVIDENCE` prompt, and regex citation span checker confirming every `[file:start-end]` lies inside a retrieved chunk (it checks provenance, not semantic entailment).
 
 ## Interview Prep Checklist
 

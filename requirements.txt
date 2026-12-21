@@ -1,17 +1,18 @@
 # Phase 1: Parsing & Testing
-tree-sitter>=0.23.0
-tree-sitter-python>=0.23.0
-pytest>=8.0.0
+tree-sitter==0.27.0
+tree-sitter-python==0.25.0
+pytest==9.2.0
 
 # Phase 2: BM25, Vector Store & Embeddings
-rank-bm25>=0.2.2
-qdrant-client>=1.12.0
-sentence-transformers>=3.0.0
+rank-bm25==0.2.2
+qdrant-client==1.20.1
+sentence-transformers==6.3.0
 
-# Phase 6: Env loading for swappable LLM API
-python-dotenv>=1.0.0
+# Phase 6: Env loading & HTTP client for swappable LLM API
+python-dotenv==1.2.4
+httpx==0.29.0
 
 # Phase 7: FastAPI backend & Streamlit UI
-fastapi>=0.115.0
-uvicorn>=0.30.0
-streamlit>=1.38.0
+fastapi==0.168.3
+uvicorn==0.58.0
+streamlit==1.68.0
