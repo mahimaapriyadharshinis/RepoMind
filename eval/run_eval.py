@@ -24,6 +24,20 @@ class ModeMetrics:
     recall_at_8: float
     mrr: float
     avg_latency_ms: float
+    by_type: dict[str, dict[str, float]] | None = None
+
+
+@dataclass(frozen=True)
+class RefusalMetrics:
+    """Refusal accuracy summary across answerable and unanswerable questions."""
+
+    mode: str
+    split: str
+    unanswerable_total: int
+    unanswerable_refused: int
+    answerable_total: int
+    answerable_false_refusals: int
+    overall_accuracy: float
 
 
 def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int) -> float:
@@ -91,6 +105,7 @@ def evaluate_mode(
     r8_sum = 0.0
     rr_sum = 0.0
     latency_ms_sum = 0.0
+    type_buckets: dict[str, list[tuple[float, float, float]]] = {}
 
     for q in answerable:
         start = time.perf_counter()
@@ -100,9 +115,25 @@ def evaluate_mode(
         retrieved_ids = [item.chunk["id"] for item in results]
         relevant_ids: list[str] = q["relevant"]
 
-        r5_sum += recall_at_k(retrieved_ids, relevant_ids, k=5)
-        r8_sum += recall_at_k(retrieved_ids, relevant_ids, k=8)
-        rr_sum += reciprocal_rank(retrieved_ids, relevant_ids)
+        r5 = recall_at_k(retrieved_ids, relevant_ids, k=5)
+        r8 = recall_at_k(retrieved_ids, relevant_ids, k=8)
+        rr = reciprocal_rank(retrieved_ids, relevant_ids)
+        r5_sum += r5
+        r8_sum += r8
+        rr_sum += rr
+
+        qtype = str(q.get("type", "unknown"))
+        type_buckets.setdefault(qtype, []).append((r5, r8, rr))
+
+    by_type = {
+        qtype: {
+            "count": float(len(vals)),
+            "recall_at_5": sum(v[0] for v in vals) / len(vals),
+            "recall_at_8": sum(v[1] for v in vals) / len(vals),
+            "mrr": sum(v[2] for v in vals) / len(vals),
+        }
+        for qtype, vals in sorted(type_buckets.items())
+    }
 
     n = len(answerable)
     return ModeMetrics(
@@ -114,7 +145,70 @@ def evaluate_mode(
         recall_at_8=r8_sum / n,
         mrr=rr_sum / n,
         avg_latency_ms=latency_ms_sum / n,
+        by_type=by_type,
     )
+
+
+def evaluate_refusals(
+    retriever: Any,
+    questions: list[dict[str, Any]],
+    mode: str = "hybrid_calls_rerank",
+    split: str = "all",
+    min_score: float | None = None,
+    llm_fn: Any | None = None,
+) -> RefusalMetrics:
+    """Measure how accurately answer_question refuses unanswerable questions."""
+    from app.answer import answer_question
+
+    unans_total = 0
+    unans_refused = 0
+    ans_total = 0
+    ans_false_refusal = 0
+
+    for q in questions:
+        result = answer_question(
+            q["question"],
+            retriever=retriever,
+            mode=mode,  # type: ignore[arg-type]
+            min_score=min_score,
+            llm_fn=llm_fn,
+        )
+        is_unanswerable = not q.get("relevant")
+        if is_unanswerable:
+            unans_total += 1
+            if result.refused:
+                unans_refused += 1
+        else:
+            ans_total += 1
+            if result.refused:
+                ans_false_refusal += 1
+
+    total = unans_total + ans_total
+    correct = unans_refused + (ans_total - ans_false_refusal)
+    return RefusalMetrics(
+        mode=mode,
+        split=split,
+        unanswerable_total=unans_total,
+        unanswerable_refused=unans_refused,
+        answerable_total=ans_total,
+        answerable_false_refusals=ans_false_refusal,
+        overall_accuracy=(correct / total) if total else 0.0,
+    )
+
+
+def format_type_breakdown(metrics_list: list[ModeMetrics]) -> str:
+    """Format per-question-type metrics as a readable Markdown table."""
+    lines = [
+        "| Mode | Type | Count | Recall@5 | Recall@8 | MRR |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for m in metrics_list:
+        for qtype, vals in (m.by_type or {}).items():
+            lines.append(
+                f"| {m.mode} | {qtype} | {int(vals['count'])} | "
+                f"{vals['recall_at_5']:.3f} | {vals['recall_at_8']:.3f} | {vals['mrr']:.3f} |"
+            )
+    return "\n".join(lines)
 
 
 def format_markdown_table(metrics_list: list[ModeMetrics]) -> str:
@@ -137,6 +231,8 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--modes", nargs="+", default=list(VALID_MODES))
     parser.add_argument("--split", choices=["all", "tune", "held_out"], default="all")
+    parser.add_argument("--check-refusals", action="store_true", help="Also run answer_question refusal accuracy (uses LLM).")
+    parser.add_argument("--refusal-mode", default="hybrid_calls_rerank")
     parser.add_argument("--out", type=Path, default=Path("data/eval_results.json"))
     args = parser.parse_args()
 
@@ -155,8 +251,22 @@ def main() -> None:
             evaluate_mode(retriever, questions, mode=mode, split=args.split)
             for mode in args.modes
         ]
+        refusal = (
+            evaluate_refusals(retriever, questions, mode=args.refusal_mode, split=args.split)
+            if args.check_refusals
+            else None
+        )
 
     print(format_markdown_table(results))
+    if any(m.by_type for m in results):
+        print("\n" + format_type_breakdown(results))
+    if refusal is not None:
+        print(
+            f"\nRefusal accuracy ({refusal.mode}, split={refusal.split}): "
+            f"{refusal.overall_accuracy:.3f} "
+            f"(unanswerable refused {refusal.unanswerable_refused}/{refusal.unanswerable_total}, "
+            f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total})"
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(

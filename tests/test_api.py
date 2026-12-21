@@ -109,6 +109,27 @@ def test_ask_rejects_whitespace_only_question() -> None:
     assert resp.status_code == 422
 
 
+def test_health_reports_degraded_when_vector_index_missing(tmp_path: Any) -> None:
+    fake = FakeRetriever()
+    fake.data_dir = tmp_path  # empty dir -> no qdrant/ or callgraph.json
+    app = create_app(retriever=fake, llm_fn=lambda _s, _u: "ok")
+    with TestClient(app) as client:
+        resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "degraded"
+    assert body["vector_index_ready"] is False
+    assert body["callgraph_ready"] is False
+
+
+def test_ask_rejects_min_score_on_non_reranked_mode() -> None:
+    app = create_app(retriever=FakeRetriever(), llm_fn=lambda _s, _u: REFUSAL_TOKEN)
+    with TestClient(app) as client:
+        resp = client.post("/ask", json={"question": "hi", "mode": "bm25", "min_score": 0.5})
+    assert resp.status_code == 422
+    assert "reranked" in resp.json()["detail"]
+
+
 def test_ask_returns_502_on_upstream_http_error() -> None:
     def failing_llm(_: str, __: str) -> str:
         raise httpx.ConnectError("upstream down")

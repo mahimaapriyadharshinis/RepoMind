@@ -22,7 +22,7 @@ DEFAULT_MODES = [
 
 st.set_page_config(page_title="RepoMind", page_icon="🔎", layout="wide")
 st.title("RepoMind")
-st.caption("Code Q&A over `psf/requests` with call-graph-aware retrieval and verified citations.")
+st.caption("Code Q&A over `psf/requests` with call-graph-aware retrieval and checked citations.")
 
 
 def fetch_health() -> dict[str, Any] | None:
@@ -38,7 +38,13 @@ with st.sidebar:
     st.header("Retrieval Settings")
     health = fetch_health()
     if health:
-        st.success(f"API connected · {health['chunk_count']} chunks")
+        if health.get("status") == "ok":
+            st.success(f"API connected · {health['chunk_count']} chunks")
+        else:
+            st.warning(
+                f"API degraded · vector={health.get('vector_index_ready')}, "
+                f"callgraph={health.get('callgraph_ready')}"
+            )
         modes = health.get("modes", DEFAULT_MODES)
     else:
         st.error(f"API offline at `{API_URL}`")
@@ -49,17 +55,21 @@ with st.sidebar:
     mode = st.selectbox("Retrieval mode", options=modes, index=default_idx)
     top_k = st.slider("Chunks to send to LLM (top_k)", min_value=1, max_value=12, value=8)
 
-    use_custom_gate = st.checkbox("Override min reranker score", value=False)
+    use_custom_gate = False
     min_score: float | None = None
-    if use_custom_gate:
-        min_score = st.slider(
-            "Min reranker score (0–1 probability)",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.005,
-            step=0.005,
-            format="%.3f",
-        )
+    if "rerank" in mode:
+        use_custom_gate = st.checkbox("Override min reranker score", value=False)
+        if use_custom_gate:
+            min_score = st.slider(
+                "Min reranker score (0–1 probability)",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.005,
+                step=0.005,
+                format="%.3f",
+            )
+    else:
+        st.caption("Reranker score gate applies only to reranked modes.")
 
 question = st.text_input(
     "Ask a question about Requests:",
@@ -103,16 +113,39 @@ if st.button("Ask RepoMind", type="primary", disabled=not question.strip()):
     col2.metric("Latency", f"{data['latency_ms']:.0f} ms")
     col3.metric("Model", data["model"] or "skipped (gated)")
 
+    def _find_matching_chunk(cite: str, chunks: list[dict[str, Any]]) -> dict[str, Any] | None:
+        file_part, line_part = cite.rsplit(":", 1)
+        start_str, end_str = line_part.split("-", 1)
+        start_i, end_i = int(start_str), int(end_str)
+        for ch in chunks:
+            if (
+                ch["file_path"] == file_part
+                and int(ch["start_line"]) <= start_i
+                and end_i <= int(ch["end_line"])
+            ):
+                return ch
+        return None
+
     c_valid, c_invalid = st.columns(2)
     with c_valid:
-        st.markdown("**Verified citations**")
+        st.markdown("**Checked citations (in retrieved chunks)**")
+        st.caption("Confirms the file and lines were retrieved, not semantic entailment.")
         if data["valid_citations"]:
             for cite in data["valid_citations"]:
-                st.success(f"`{cite}`")
+                matched = _find_matching_chunk(cite, data["chunks"])
+                with st.expander(f"✅ `{cite}` — open matching code"):
+                    if matched is not None:
+                        st.caption(
+                            f"{matched['qualname']} ({matched['file_path']}:"
+                            f"{matched['start_line']}-{matched['end_line']})"
+                        )
+                        st.code(matched["code"], language="python")
+                    else:
+                        st.info("Matching chunk not in response.")
         else:
             st.caption("None")
     with c_invalid:
-        st.markdown("**Invalid / unverified citations**")
+        st.markdown("**Flagged citations (outside retrieved chunks)**")
         if data["invalid_citations"]:
             for cite in data["invalid_citations"]:
                 st.error(f"`{cite}`")
@@ -133,6 +166,6 @@ eval_path = Path("data/eval_results.json")
 with st.expander("Saved evaluation table (data/eval_results.json)"):
     if eval_path.is_file():
         rows = json.loads(eval_path.read_text(encoding="utf-8"))
-        st.dataframe(rows, use_container_width=True)
+        st.dataframe(rows, width="stretch")
     else:
         st.info("No saved results yet. Run `python -m eval.run_eval` to generate `data/eval_results.json`.")

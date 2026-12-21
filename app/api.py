@@ -57,6 +57,8 @@ class AskResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     chunk_count: int
+    vector_index_ready: bool
+    callgraph_ready: bool
     modes: list[str]
 
 
@@ -92,9 +94,26 @@ def create_app(
     def health() -> HealthResponse:
         active = app.state.retriever
         chunks = getattr(active, "chunks", [])
+        data_path = getattr(active, "data_dir", None)
+
+        has_vector = getattr(active, "_client", None) is not None or (
+            isinstance(data_path, Path) and (data_path / "qdrant").is_dir()
+        )
+        has_callgraph = getattr(active, "_callgraph", None) is not None or (
+            isinstance(data_path, Path) and (data_path / "callgraph.json").is_file()
+        )
+        # Injected test fakes without data_dir are treated as ready.
+        if data_path is None and not has_vector:
+            has_vector = True
+        if data_path is None and not has_callgraph:
+            has_callgraph = True
+
+        status = "ok" if (chunks and has_vector) else "degraded"
         return HealthResponse(
-            status="ok",
+            status=status,
             chunk_count=len(chunks),
+            vector_index_ready=has_vector,
+            callgraph_ready=has_callgraph,
             modes=list(VALID_MODES),
         )
 
@@ -103,6 +122,11 @@ def create_app(
         clean_question = payload.question.strip()
         if not clean_question:
             raise HTTPException(status_code=422, detail="Question must not be blank.")
+        if payload.min_score is not None and "rerank" not in payload.mode:
+            raise HTTPException(
+                status_code=422,
+                detail="min_score only applies to reranked modes (0-1 probability scale).",
+            )
         try:
             result = answer_question(
                 question=clean_question,

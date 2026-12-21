@@ -73,6 +73,49 @@ def test_evaluate_mode_skips_unanswerable_questions() -> None:
 
     table = format_markdown_table([metrics])
     assert "| hybrid | all | 2 | 1 |" in table
+    assert metrics.by_type is not None
+    assert metrics.by_type["multi_function"]["recall_at_5"] == pytest.approx(0.5)
+    assert metrics.by_type["single_function"]["recall_at_5"] == pytest.approx(1.0)
+
+
+def test_evaluate_refusals_counts_hits_and_false_refusals() -> None:
+    from app.answer import REFUSAL_TOKEN
+    from eval.run_eval import evaluate_refusals
+
+    questions: list[dict[str, Any]] = [
+        {"id": 1, "question": "ans", "relevant": ["a"], "type": "single_function"},
+        {"id": 2, "question": "unans", "relevant": [], "type": "unanswerable"},
+    ]
+    class RichFakeRetriever:
+        def retrieve(self, query: str, mode: str = "hybrid", top_k: int = 8) -> list[SearchResult]:
+            return [
+                SearchResult(
+                    chunk={
+                        "id": "a",
+                        "file_path": "a.py",
+                        "qualname": "a",
+                        "kind": "function",
+                        "start_line": 1,
+                        "end_line": 2,
+                        "code": "def a(): pass",
+                    },
+                    score=0.9,
+                    rank=1,
+                    mode=mode,
+                )
+            ]
+
+    metrics = evaluate_refusals(
+        RichFakeRetriever(),
+        questions,
+        mode="hybrid",
+        llm_fn=lambda _s, u: REFUSAL_TOKEN if "unans" in u else "Answer [a.py:1-2]",
+    )
+    assert metrics.unanswerable_total == 1
+    assert metrics.unanswerable_refused == 1
+    assert metrics.answerable_total == 1
+    assert metrics.answerable_false_refusals == 0
+    assert metrics.overall_accuracy == pytest.approx(1.0)
 
 
 def test_load_questions_filters_by_split(tmp_path: Path) -> None:

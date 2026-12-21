@@ -1,4 +1,4 @@
-"""Generate grounded, cited answers with citation verification and refusal."""
+"""Generate grounded, cited answers with citation checking and refusal."""
 
 from __future__ import annotations
 
@@ -178,7 +178,7 @@ def answer_question(
     min_score: float | None = None,
     llm_fn: LlmCallable | None = None,
 ) -> AnswerResult:
-    """Retrieve chunks, gate weak evidence, call LLM, and verify every citation."""
+    """Retrieve chunks, gate weak evidence, call LLM, and check every citation."""
     start = time.perf_counter()
     results: list[SearchResult] = retriever.retrieve(question, mode=mode, top_k=top_k)
 
@@ -286,8 +286,8 @@ def main() -> None:
     print(result.answer)
     if result.refusal_reason:
         print(f"\nStatus/Warning: {result.refusal_reason}")
-    print(f"\nValid citations:   {result.valid_citations}")
-    print(f"Invalid citations: {result.invalid_citations}")
+    print(f"\nChecked citations (in retrieved chunks): {result.valid_citations}")
+    print(f"Flagged citations (outside retrieved chunks): {result.invalid_citations}")
 
 
 if __name__ == "__main__":
