@@ -87,7 +87,7 @@ def test_callgraph_direct_self_mixin_and_skips() -> None:
     assert graph["stats"]["skipped_ambiguous"] >= 1
 
 
-def test_expand_with_callgraph_respects_seed_k_and_max_extra(tmp_path: Path) -> None:
+def test_expand_with_callgraph_keeps_all_hybrid_hits_and_ranks_neighbors(tmp_path: Path) -> None:
     chunks = [
         {
             "id": f"f.py::fn{i}",
@@ -97,7 +97,7 @@ def test_expand_with_callgraph_respects_seed_k_and_max_extra(tmp_path: Path) -> 
             "qualname": f"fn{i}",
             "start_line": i,
             "end_line": i + 1,
-            "docstring": "",
+            "docstring": "Special redirect handler." if i == 24 else "Generic helper.",
             "code": f"def fn{i}(): pass",
         }
         for i in range(25)
@@ -107,20 +107,85 @@ def test_expand_with_callgraph_respects_seed_k_and_max_extra(tmp_path: Path) -> 
         "commit": "abc",
         "stats": {},
         "calls": {
-            "f.py::fn0": [f"f.py::fn{i}" for i in range(5, 25)],  # 20 neighbors
+            "f.py::fn0": [f"f.py::fn{i}" for i in range(10, 25)],  # 15 neighbors
         },
         "called_by": {},
     }
     (tmp_path / "callgraph.json").write_text(json.dumps(graph), encoding="utf-8")
 
-    seeds = [
+    # Hybrid returns 10 hits (ranks 1..10) — none of them must be dropped!
+    hybrid_hits = [
         SearchResult(chunk=chunks[i], score=1.0 / (i + 1), rank=i + 1, mode="hybrid")
         for i in range(10)
     ]
     with Retriever(data_dir=tmp_path) as retriever:
-        expanded = retriever.expand_with_callgraph(seeds, seed_k=5, max_extra=15)
+        expanded = retriever.expand_with_callgraph(
+            "redirect handler",
+            hybrid_hits,
+            seed_k=5,
+            max_extra=3,
+        )
 
-    assert len(expanded) == 20  # 5 seeds + 15 extra cap
-    assert [r.chunk["id"] for r in expanded[:5]] == [f"f.py::fn{i}" for i in range(5)]
+    assert len(expanded) == 13  # all 10 hybrid hits kept + top 3 relevant neighbors
+    assert [r.chunk["id"] for r in expanded[:10]] == [f"f.py::fn{i}" for i in range(10)]
     assert [r.source for r in expanded[:5]] == ["seed"] * 5
-    assert [r.source for r in expanded[5:]] == ["call_expand"] * 15
+    assert [r.source for r in expanded[5:10]] == ["hybrid"] * 5
+    assert [r.source for r in expanded[10:]] == ["call_expand"] * 3
+    # fn24 matches "redirect handler" so it beats alphabetical fn10..fn12!
+    assert expanded[10].chunk["id"] == "f.py::fn24"
+
+
+def test_hybrid_calls_can_change_top_5_compared_to_hybrid(tmp_path: Path) -> None:
+    from qdrant_client import QdrantClient
+    from qdrant_client.models import Distance, PointStruct, VectorParams
+
+    from app.index import COLLECTION_NAME
+
+    chunks = [
+        {
+            "id": f"f.py::fn{i}",
+            "file_path": "f.py",
+            "kind": "function",
+            "name": f"fn{i}",
+            "qualname": f"fn{i}",
+            "start_line": i + 1,
+            "end_line": i + 2,
+            "docstring": "Entry point." if i == 0 else ("Alpha." if i in (1, 2, 3) else "Other."),
+            "code": f"def fn{i}(): pass",
+        }
+        for i in range(10)
+    ]
+    write_bm25_index({"commit": "abc", "chunks": chunks}, tmp_path / "bm25.json")
+    graph = {
+        "commit": "abc",
+        "stats": {},
+        "calls": {"f.py::fn0": ["f.py::fn9"]},
+        "called_by": {},
+    }
+    (tmp_path / "callgraph.json").write_text(json.dumps(graph), encoding="utf-8")
+
+    client = QdrantClient(":memory:")
+    client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=VectorParams(size=2, distance=Distance.COSINE),
+    )
+    # Vector favors fn0..fn3 + fn8 (disagrees with BM25 on the 5th slot, realistic case).
+    vectors = (
+        [[1.0, 0.0]]
+        + [[0.95 - i * 0.05, 0.1] for i in range(1, 4)]
+        + [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+        + [[0.75, 0.2]]
+        + [[0.0, 1.0]]
+    )
+    client.upsert(
+        collection_name=COLLECTION_NAME,
+        points=[PointStruct(id=i, vector=v, payload=c) for i, (c, v) in enumerate(zip(chunks, vectors))],
+    )
+
+    with Retriever(data_dir=tmp_path, embedder=lambda _: [1.0, 0.0], qdrant_client=client) as r:
+        hybrid_top5 = [x.chunk["id"] for x in r.retrieve("entry alpha", mode="hybrid", top_k=5, per_source_k=5)]
+        calls_top5 = [x.chunk["id"] for x in r.retrieve("entry alpha", mode="hybrid_calls", top_k=5, per_source_k=5)]
+
+    assert "f.py::fn9" not in hybrid_top5
+    assert "f.py::fn9" in calls_top5
+    assert hybrid_top5 != calls_top5

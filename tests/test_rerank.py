@@ -106,6 +106,7 @@ def test_hybrid_calls_rerank_promotes_call_expand_neighbor(tmp_path: Path) -> No
         hits = retriever.retrieve(
             "send request",
             mode="hybrid_calls_rerank",
+            per_source_k=1,
             seed_k=1,
             max_extra=5,
             top_k=8,
@@ -115,3 +116,34 @@ def test_hybrid_calls_rerank_promotes_call_expand_neighbor(tmp_path: Path) -> No
     assert hits[0].source == "call_expand"
     assert hits[0].mode == "hybrid_calls_rerank"
     assert len(hits) <= 8
+
+
+def test_hybrid_calls_rerank_sees_all_hybrid_candidates_plus_neighbors(tmp_path: Path) -> None:
+    seen_texts: list[str] = []
+
+    def recording_reranker(_: str, texts: list[str]) -> list[float]:
+        seen_texts.extend(texts)
+        return [1.0 for _ in texts]
+
+    with _make_rerank_retriever(tmp_path) as retriever:
+        retriever._reranker = recording_reranker
+        hybrid_ids = {
+            item.chunk["id"]
+            for item in retriever.retrieve("send request", mode="hybrid", top_k=2, per_source_k=2)
+        }
+        retriever.retrieve(
+            "send request",
+            mode="hybrid_calls_rerank",
+            per_source_k=2,
+            seed_k=1,
+            max_extra=5,
+            top_k=8,
+        )
+
+    joined = "\n".join(seen_texts)
+    # Every hybrid candidate MUST also be seen by hybrid_calls_rerank (fair superset ablation).
+    for cid in hybrid_ids:
+        qualname = cid.split("::", 1)[1]
+        assert f"name: {qualname}" in joined
+    # Plus the 1-hop call neighbor of seed #1!
+    assert "name: SessionRedirectMixin.resolve_redirects" in joined

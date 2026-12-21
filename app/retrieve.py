@@ -196,53 +196,94 @@ class Retriever:
             self._callgraph = json.loads(cg_path.read_text(encoding="utf-8"))
         return self._callgraph
 
-    def expand_with_callgraph(
+    def _bm25_scores_by_id(self, query: str) -> dict[str, float]:
+        """Return raw BM25 relevance scores keyed by chunk ID for neighbor ranking."""
+        tokens = tokenize_code(query)
+        if not tokens:
+            return {}
+        raw_scores = self._bm25.get_scores(tokens)
+        return {
+            self.chunks[idx]["id"]: float(raw_scores[idx])
+            for idx in range(len(self.chunks))
+        }
+
+    def select_call_neighbors(
         self,
-        seeds: list[SearchResult],
+        query: str,
+        hybrid_hits: list[SearchResult],
         seed_k: int = 5,
         max_extra: int = 15,
     ) -> list[SearchResult]:
-        """Keep top seed_k results and append up to max_extra unique 1-hop neighbors."""
+        """Pick up to max_extra unique 1-hop neighbors of top seeds, ranked by query BM25."""
         graph = self._get_callgraph()
         calls = graph.get("calls", {})
         called_by = graph.get("called_by", {})
 
-        top_seeds = seeds[:seed_k]
-        seen_ids = {item.chunk["id"] for item in top_seeds}
+        top_seeds = hybrid_hits[:seed_k]
+        existing_ids = {item.chunk["id"] for item in hybrid_hits}
+        bm25_scores = self._bm25_scores_by_id(query)
 
-        out: list[SearchResult] = [
+        # Track each unique neighbor with its best (lowest) seed rank and BM25 relevance.
+        candidates: dict[str, tuple[float, int]] = {}
+        for seed_rank, seed in enumerate(top_seeds, start=1):
+            seed_id = seed.chunk["id"]
+            for neighbor_id in (*calls.get(seed_id, []), *called_by.get(seed_id, [])):
+                if neighbor_id in existing_ids or neighbor_id not in self.chunks_by_id:
+                    continue
+                if neighbor_id not in candidates:
+                    candidates[neighbor_id] = (bm25_scores.get(neighbor_id, 0.0), seed_rank)
+
+        ordered = sorted(
+            candidates.items(),
+            key=lambda item: (-item[1][0], item[1][1], item[0]),
+        )[:max_extra]
+
+        return [
+            SearchResult(
+                chunk=self.chunks_by_id[cid],
+                score=rel_score,
+                rank=rank,
+                mode="hybrid_calls",
+                source="call_expand",
+            )
+            for rank, (cid, (rel_score, _seed_rank)) in enumerate(ordered, start=1)
+        ]
+
+    def expand_with_callgraph(
+        self,
+        query: str,
+        hybrid_hits: list[SearchResult],
+        seed_k: int = 5,
+        max_extra: int = 15,
+    ) -> list[SearchResult]:
+        """Keep ALL hybrid_hits intact and append up to max_extra query-ranked 1-hop neighbors."""
+        base: list[SearchResult] = [
             SearchResult(
                 chunk=item.chunk,
                 score=item.score,
                 rank=rank,
                 mode="hybrid_calls",
-                source="seed",
+                source="seed" if rank <= seed_k else "hybrid",
             )
-            for rank, item in enumerate(top_seeds, start=1)
+            for rank, item in enumerate(hybrid_hits, start=1)
         ]
-
-        extras_added = 0
-        for seed in top_seeds:
-            seed_id = seed.chunk["id"]
-            neighbors = [*calls.get(seed_id, []), *called_by.get(seed_id, [])]
-            for neighbor_id in neighbors:
-                if extras_added >= max_extra:
-                    return out
-                if neighbor_id in seen_ids or neighbor_id not in self.chunks_by_id:
-                    continue
-                seen_ids.add(neighbor_id)
-                extras_added += 1
-                out.append(
-                    SearchResult(
-                        chunk=self.chunks_by_id[neighbor_id],
-                        # Rank neighbors below seeds until a reranker (Phase 5) re-scores all 20.
-                        score=seed.score * 0.5,
-                        rank=len(out) + 1,
-                        mode="hybrid_calls",
-                        source="call_expand",
-                    )
+        extras = self.select_call_neighbors(
+            query=query,
+            hybrid_hits=hybrid_hits,
+            seed_k=seed_k,
+            max_extra=max_extra,
+        )
+        for offset, item in enumerate(extras, start=1):
+            base.append(
+                SearchResult(
+                    chunk=item.chunk,
+                    score=item.score,
+                    rank=len(hybrid_hits) + offset,
+                    mode="hybrid_calls",
+                    source="call_expand",
                 )
-        return out
+            )
+        return base
 
     def _score_pairs(self, query: str, texts: list[str]) -> list[float]:
         if self._reranker is not None:
@@ -310,17 +351,30 @@ class Retriever:
             vector_hits = self.search_vector(query, top_k=per_source_k)
             return reciprocal_rank_fusion([bm25_hits, vector_hits], k=rrf_k)[:top_k]
         if mode == "hybrid_calls":
-            hybrid_hits = self.retrieve(
-                query,
-                mode="hybrid",
-                top_k=per_source_k,
-                per_source_k=per_source_k,
-                rrf_k=rrf_k,
+            bm25_hits = self.search_bm25(query, top_k=per_source_k)
+            vector_hits = self.search_vector(query, top_k=per_source_k)
+            hybrid_hits = reciprocal_rank_fusion([bm25_hits, vector_hits], k=rrf_k)[:per_source_k]
+            neighbor_hits = self.select_call_neighbors(
+                query, hybrid_hits, seed_k=seed_k, max_extra=max_extra
             )
-            expanded = self.expand_with_callgraph(
-                hybrid_hits, seed_k=seed_k, max_extra=max_extra
-            )
-            return expanded[:top_k]
+            # Fuse 1-hop neighbors as a third ranked list so relevant neighbors can enter top 5.
+            call_only_ids = {item.chunk["id"] for item in neighbor_hits}
+            seed_ids = {item.chunk["id"] for item in hybrid_hits[:seed_k]}
+            fused = reciprocal_rank_fusion([bm25_hits, vector_hits, neighbor_hits], k=rrf_k)[:top_k]
+            return [
+                SearchResult(
+                    chunk=item.chunk,
+                    score=item.score,
+                    rank=item.rank,
+                    mode="hybrid_calls",
+                    source=(
+                        "call_expand"
+                        if item.chunk["id"] in call_only_ids
+                        else ("seed" if item.chunk["id"] in seed_ids else "hybrid")
+                    ),
+                )
+                for item in fused
+            ]
         if mode == "hybrid_rerank":
             candidates = self.retrieve(
                 query,
@@ -331,14 +385,17 @@ class Retriever:
             )
             return self.rerank(query, candidates, mode="hybrid_rerank", top_k=top_k)
         if mode == "hybrid_calls_rerank":
-            candidates = self.retrieve(
+            # Fair ablation: keep the exact same top per_source_k (20) hybrid candidates
+            # that hybrid_rerank receives, and add up to max_extra (15) call neighbors on top.
+            hybrid_hits = self.retrieve(
                 query,
-                mode="hybrid_calls",
-                top_k=seed_k + max_extra,
+                mode="hybrid",
+                top_k=per_source_k,
                 per_source_k=per_source_k,
                 rrf_k=rrf_k,
-                seed_k=seed_k,
-                max_extra=max_extra,
+            )
+            candidates = self.expand_with_callgraph(
+                query, hybrid_hits, seed_k=seed_k, max_extra=max_extra
             )
             return self.rerank(query, candidates, mode="hybrid_calls_rerank", top_k=top_k)
 
