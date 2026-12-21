@@ -1,0 +1,146 @@
+"""FastAPI backend exposing RepoMind retrieval and cited Q&A endpoints."""
+
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from app.answer import LlmCallable, answer_question
+from app.retrieve import VALID_MODES, RetrievalMode, Retriever
+
+
+class AskRequest(BaseModel):
+    """Input payload for POST /ask."""
+
+    question: str = Field(..., min_length=1, max_length=1000)
+    mode: RetrievalMode = "hybrid_calls_rerank"
+    top_k: int = Field(default=8, ge=1, le=20)
+    min_score: float | None = None
+
+
+class ChunkResponse(BaseModel):
+    """One retrieved chunk returned alongside the answer for inspection."""
+
+    id: str
+    file_path: str
+    qualname: str
+    kind: str
+    start_line: int
+    end_line: int
+    score: float
+    rank: int
+    source: str
+    code: str
+
+
+class AskResponse(BaseModel):
+    """Structured answer payload returned by POST /ask."""
+
+    question: str
+    answer: str
+    refused: bool
+    refusal_reason: str
+    valid_citations: list[str]
+    invalid_citations: list[str]
+    mode: str
+    model: str
+    latency_ms: float
+    chunks: list[ChunkResponse]
+
+
+class HealthResponse(BaseModel):
+    status: str
+    chunk_count: int
+    modes: list[str]
+
+
+def create_app(
+    retriever: Any | None = None,
+    llm_fn: LlmCallable | None = None,
+    data_dir: Path | None = None,
+) -> FastAPI:
+    """Create the FastAPI app (supports injecting fakes for offline tests)."""
+    resolved_dir = data_dir or Path(os.getenv("REPOMIND_DATA_DIR", "data"))
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        owns_retriever = retriever is None
+        if owns_retriever:
+            app.state.retriever = Retriever(data_dir=resolved_dir)
+        else:
+            app.state.retriever = retriever
+        try:
+            yield
+        finally:
+            if owns_retriever and hasattr(app.state.retriever, "close"):
+                app.state.retriever.close()
+
+    app = FastAPI(
+        title="RepoMind API",
+        description="Call-graph-aware RAG Q&A over a Python repository.",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    @app.get("/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        active = app.state.retriever
+        chunks = getattr(active, "chunks", [])
+        return HealthResponse(
+            status="ok",
+            chunk_count=len(chunks),
+            modes=list(VALID_MODES),
+        )
+
+    @app.post("/ask", response_model=AskResponse)
+    def ask(payload: AskRequest) -> AskResponse:
+        try:
+            result = answer_question(
+                question=payload.question.strip(),
+                retriever=app.state.retriever,
+                mode=payload.mode,
+                top_k=payload.top_k,
+                min_score=payload.min_score,
+                llm_fn=llm_fn,
+            )
+        except (RuntimeError, FileNotFoundError) as exc:
+            # Clean setup error (e.g. missing .env API key or index files).
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        chunks = [
+            ChunkResponse(
+                id=str(item.chunk["id"]),
+                file_path=str(item.chunk["file_path"]),
+                qualname=str(item.chunk["qualname"]),
+                kind=str(item.chunk["kind"]),
+                start_line=int(item.chunk["start_line"]),
+                end_line=int(item.chunk["end_line"]),
+                score=float(item.score),
+                rank=int(item.rank),
+                source=item.source,
+                code=str(item.chunk["code"]),
+            )
+            for item in result.retrieved
+        ]
+        return AskResponse(
+            question=result.question,
+            answer=result.answer,
+            refused=result.refused,
+            refusal_reason=result.refusal_reason,
+            valid_citations=result.valid_citations,
+            invalid_citations=result.invalid_citations,
+            mode=result.mode,
+            model=result.model,
+            latency_ms=result.latency_ms,
+            chunks=chunks,
+        )
+
+    return app
+
+
+app = create_app()

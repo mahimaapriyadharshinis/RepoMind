@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "question": "Where are redirects followed?",
+    "relevant": [
+      "sessions.py::SessionRedirectMixin.resolve_redirects"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  }
+]

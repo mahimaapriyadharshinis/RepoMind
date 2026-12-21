@@ -1,0 +1,19 @@
+# Secrets & environment
+.env
+.env.*
+
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local data (cloned target repo, generated chunks, vector/BM25 indexes)
+data/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

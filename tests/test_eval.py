@@ -1,0 +1,94 @@
+"""Unit tests for eval.run_eval."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.retrieve import SearchResult
+from eval.run_eval import (
+    evaluate_mode,
+    format_markdown_table,
+    load_questions,
+    recall_at_k,
+    reciprocal_rank,
+    validate_relevant_ids,
+)
+
+
+class FakeRetriever:
+    """Returns canned rankings per query for deterministic metric tests."""
+
+    def __init__(self, responses: dict[str, list[str]]) -> None:
+        self._responses = responses
+
+    def retrieve(self, query: str, mode: str = "hybrid", top_k: int = 8) -> list[SearchResult]:
+        ids = self._responses.get(query, [])[:top_k]
+        return [
+            SearchResult(chunk={"id": cid}, score=1.0 / rank, rank=rank, mode=mode)
+            for rank, cid in enumerate(ids, start=1)
+        ]
+
+
+def test_recall_at_k_partial_full_and_miss() -> None:
+    retrieved = ["x", "a", "y", "z", "w", "b"]
+    relevant = ["a", "b"]
+
+    assert recall_at_k(retrieved, relevant, k=5) == pytest.approx(0.5)
+    assert recall_at_k(retrieved, relevant, k=8) == pytest.approx(1.0)
+    assert recall_at_k(["x", "y"], relevant, k=5) == 0.0
+    assert recall_at_k(retrieved, [], k=5) == 0.0
+
+
+def test_reciprocal_rank_positions() -> None:
+    assert reciprocal_rank(["a", "b"], ["a"]) == pytest.approx(1.0)
+    assert reciprocal_rank(["x", "a", "b"], ["a", "b"]) == pytest.approx(0.5)
+    assert reciprocal_rank(["x", "y", "z", "b"], ["a", "b"]) == pytest.approx(0.25)
+    assert reciprocal_rank(["x", "y"], ["a"]) == 0.0
+
+
+def test_evaluate_mode_skips_unanswerable_questions() -> None:
+    questions: list[dict[str, Any]] = [
+        {"id": 1, "question": "q1", "relevant": ["a", "b"], "type": "multi_function"},
+        {"id": 2, "question": "q2", "relevant": ["c"], "type": "single_function"},
+        {"id": 3, "question": "q3", "relevant": [], "type": "unanswerable"},
+    ]
+    retriever = FakeRetriever(
+        {
+            "q1": ["x", "a", "y", "z", "w", "b"],  # r@5=0.5, r@8=1.0, rr=0.5
+            "q2": ["c", "x"],  # r@5=1.0, r@8=1.0, rr=1.0
+            "q3": ["x"],  # unanswerable -> excluded from Recall/MRR
+        }
+    )
+
+    metrics = evaluate_mode(retriever, questions, mode="hybrid", split="all")
+    assert metrics.answerable_count == 2
+    assert metrics.unanswerable_count == 1
+    assert metrics.recall_at_5 == pytest.approx(0.75)
+    assert metrics.recall_at_8 == pytest.approx(1.0)
+    assert metrics.mrr == pytest.approx(0.75)
+
+    table = format_markdown_table([metrics])
+    assert "| hybrid | all | 2 | 1 |" in table
+
+
+def test_load_questions_filters_by_split(tmp_path: Path) -> None:
+    data = [
+        {"id": 1, "question": "t", "relevant": ["a"], "split": "tune"},
+        {"id": 2, "question": "h", "relevant": ["b"], "split": "held_out"},
+    ]
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert len(load_questions(path, split="all")) == 2
+    assert [q["id"] for q in load_questions(path, split="tune")] == [1]
+    assert [q["id"] for q in load_questions(path, split="held_out")] == [2]
+
+
+def test_validate_relevant_ids_catches_typos() -> None:
+    questions = [{"id": 7, "question": "bad", "relevant": ["sessions.py::does_not_exist"]}]
+    with pytest.raises(ValueError, match="Q7: sessions.py::does_not_exist"):
+        validate_relevant_ids(questions, valid_ids={"sessions.py::Session.send"})
