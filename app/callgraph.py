@@ -97,18 +97,26 @@ def build_callgraph_from_sources(
     callable_ids: set[str] = set()
     file_funcs: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     repo_top_funcs: dict[str, list[str]] = defaultdict(list)
+    file_classes: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    repo_classes: dict[str, list[str]] = defaultdict(list)
     class_methods: dict[str, dict[str, dict[str, str]]] = defaultdict(
         lambda: defaultdict(dict)
     )
 
     for chunk in chunks:
         kind = chunk.get("kind")
-        if kind not in ("function", "method"):
-            continue
         cid: str = chunk["id"]
         fp: str = chunk["file_path"]
         name: str = chunk["name"]
         qualname: str = chunk["qualname"]
+
+        if kind == "class":
+            # Track classes for conservative constructor-call linking (ClassName(...)).
+            file_classes[fp][name].append(cid)
+            repo_classes[name].append(cid)
+            continue
+        if kind not in ("function", "method"):
+            continue
         callable_ids.add(cid)
 
         # Track top-level functions and methods for unique direct-call matching.
@@ -124,10 +132,17 @@ def build_callgraph_from_sources(
     stats = {
         "resolved_direct": 0,
         "resolved_self": 0,
+        "resolved_ctor": 0,
         "skipped_ambiguous": 0,
         "skipped_unknown": 0,
         "skipped_other_attr": 0,
     }
+
+    def resolve_ctor_target(cls_chunk_id: str) -> str:
+        """Prefer Class.__init__ when defined in the same file, else return the class ID."""
+        fp_part, cls_part = cls_chunk_id.split("::", 1)
+        init_id = class_methods[fp_part].get(cls_part, {}).get("__init__")
+        return init_id if init_id is not None else cls_chunk_id
 
     def resolve_self_method(fp: str, start_cls: str, method_name: str, bases: dict[str, list[str]]) -> str | None:
         """Look up self.method on the current class and same-file base classes."""
@@ -178,7 +193,20 @@ def build_callgraph_from_sources(
                         elif len(global_matches) > 1:
                             stats["skipped_ambiguous"] += 1
                         else:
-                            stats["skipped_unknown"] += 1
+                            local_ctors = file_classes[fp].get(name, [])
+                            global_ctors = repo_classes.get(name, [])
+                            if len(local_ctors) == 1:
+                                target_id = resolve_ctor_target(local_ctors[0])
+                                stats["resolved_ctor"] += 1
+                            elif len(local_ctors) > 1:
+                                stats["skipped_ambiguous"] += 1
+                            elif len(global_ctors) == 1:
+                                target_id = resolve_ctor_target(global_ctors[0])
+                                stats["resolved_ctor"] += 1
+                            elif len(global_ctors) > 1:
+                                stats["skipped_ambiguous"] += 1
+                            else:
+                                stats["skipped_unknown"] += 1
 
                 elif fn_node.type == "attribute":
                     obj_node = fn_node.child_by_field_name("object")
@@ -250,7 +278,7 @@ def main() -> None:
     s = graph["stats"]
     print(
         f"Built call graph -> {s['edge_count']} unique edges "
-        f"(direct={s['resolved_direct']}, self={s['resolved_self']}, "
+        f"(direct={s['resolved_direct']}, self={s['resolved_self']}, ctor={s['resolved_ctor']}, "
         f"skipped_ambiguous={s['skipped_ambiguous']}, "
         f"skipped_other_attr={s['skipped_other_attr']}, "
         f"skipped_unknown={s['skipped_unknown']}) saved to {args.out}"

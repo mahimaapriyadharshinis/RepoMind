@@ -189,3 +189,20 @@ def test_hybrid_calls_can_change_top_5_compared_to_hybrid(tmp_path: Path) -> Non
     assert "f.py::fn9" not in hybrid_top5
     assert "f.py::fn9" in calls_top5
     assert hybrid_top5 != calls_top5
+
+
+def test_callgraph_links_unique_constructor_to_init() -> None:
+    src = textwrap.dedent(
+        '''\
+        class Widget:
+            def __init__(self, name):
+                self.name = name
+
+        def make_widget():
+            return Widget("x")
+        '''
+    )
+    chunks = [c.__dict__ for c in parse_source(src, file_path="w.py")]
+    graph = build_callgraph_from_sources({"w.py": src}, chunks, commit="abc")
+    assert graph["calls"]["w.py::make_widget"] == ["w.py::Widget.__init__"]
+    assert graph["stats"]["resolved_ctor"] == 1
