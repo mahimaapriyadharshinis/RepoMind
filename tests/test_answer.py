@@ -23,7 +23,7 @@ class FakeRetriever:
         return self._results[:top_k]
 
 
-def _sample_results(score: float = 2.5) -> list[SearchResult]:
+def _sample_results(score: float = 0.75) -> list[SearchResult]:
     return [
         SearchResult(
             chunk={
@@ -56,7 +56,7 @@ def test_extract_and_verify_citations() -> None:
     results = _sample_results()
     text = (
         "Redirects are followed in [sessions.py:186-307], "
-        "specifically around [sessions.py:210-220]. "
+        "specifically around [./sessions.py:210-220]. "
         "Not in [models.py:1-5] or [sessions.py:100-200]."
     )
     extracted = extract_citations(text)
@@ -76,12 +76,12 @@ def test_answer_question_refuses_on_weak_evidence_without_calling_llm() -> None:
         called = True
         return "should not run"
 
-    retriever = FakeRetriever(_sample_results(score=-4.5))
+    retriever = FakeRetriever(_sample_results(score=0.0004))
     result = answer_question(
         "How does Requests charge credit cards?",
         retriever=retriever,
         mode="hybrid_calls_rerank",
-        min_score=-2.0,
+        min_score=0.005,
         llm_fn=boom_llm,
     )
     assert result.refused is True
@@ -90,7 +90,7 @@ def test_answer_question_refuses_on_weak_evidence_without_calling_llm() -> None:
 
 
 def test_answer_question_handles_llm_refusal_token() -> None:
-    retriever = FakeRetriever(_sample_results(score=3.0))
+    retriever = FakeRetriever(_sample_results(score=0.8))
     result = answer_question(
         "Does Requests train neural networks?",
         retriever=retriever,
@@ -102,7 +102,7 @@ def test_answer_question_handles_llm_refusal_token() -> None:
 
 
 def test_answer_question_flags_missing_citations() -> None:
-    retriever = FakeRetriever(_sample_results(score=3.0))
+    retriever = FakeRetriever(_sample_results(score=0.8))
     result = answer_question(
         "Where are redirects followed?",
         retriever=retriever,
@@ -115,7 +115,7 @@ def test_answer_question_flags_missing_citations() -> None:
 
 
 def test_answer_question_accepts_grounded_cited_answer() -> None:
-    retriever = FakeRetriever(_sample_results(score=3.0))
+    retriever = FakeRetriever(_sample_results(score=0.8))
     result = answer_question(
         "Where are redirects followed?",
         retriever=retriever,
@@ -128,7 +128,20 @@ def test_answer_question_accepts_grounded_cited_answer() -> None:
     assert result.invalid_citations == []
 
 
+def test_answer_question_reports_env_model_on_first_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr("app.answer.load_dotenv", lambda: True)
+    monkeypatch.setattr(
+        "app.answer.call_llm",
+        lambda _s, _u: "Redirects live in [sessions.py:186-307].",
+    )
+    retriever = FakeRetriever(_sample_results(score=0.8))
+    result = answer_question("Where are redirects followed?", retriever=retriever)
+    assert result.model == "gemini-2.5-flash"
+
+
 def test_load_llm_config_requires_api_key_for_remote_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.answer.load_dotenv", lambda: False)
     monkeypatch.setenv("LLM_BASE_URL", "https://api.example.com/v1")
     monkeypatch.setenv("LLM_MODEL", "demo-model")
     monkeypatch.delenv("LLM_API_KEY", raising=False)

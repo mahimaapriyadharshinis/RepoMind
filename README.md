@@ -136,6 +136,17 @@ To run the real experiment:
 | `hybrid_rerank` | TBD | TBD | TBD | TBD |
 | `hybrid_calls_rerank` | TBD | TBD | TBD | TBD |
 
+## Key Engineering Decisions & Indexed Repo Stats
+
+Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`src/requests/`, **19 files → 307 chunks**: 84 functions, 177 methods, 46 classes; **0** line-range mismatches across all 307 chunks).
+
+- **AST chunking over character slicing (`app/parse.py`):** Preserves complete functions, decorated methods (`@property`, `@staticmethod`), docstrings, and exact 1-indexed line bounds.
+- **Metadata header first (`app/index.py`):** Prepends `file`, `kind`, `name`, and `docstring` before raw code so 512-token embedding/reranker limits never drop the identity of large classes (e.g., `HTTPAdapter` is 591 lines).
+- **Code-aware BM25 tokenization (`app/index.py`):** Keeps full identifiers alongside `snake_case` and `CamelCase` sub-tokens, stored as safe readable JSON (`data/bm25.json`) instead of `pickle`.
+- **Conservative static call graph (`app/callgraph.py`):** Resolved **155 unique high-confidence edges** (`direct=98`, `self=71`, including same-file mixin lookup like `Session(SessionRedirectMixin)`) while explicitly skipping **350** non-self attribute calls, **382** unknown/builtin calls, and **12** ambiguous matches.
+- **2-stage Bi-Encoder + Cross-Encoder funnel (`app/retrieve.py`):** Fast retrieval (`bge-small-en-v1.5` + BM25 + RRF + 1-hop call expansion → ≤20 candidates) followed by `bge-reranker-base` (→ top 8).
+- **3-layer grounding defense (`app/answer.py`):** Pre-LLM weak-evidence probability gate (`0.0–1.0` sigmoid scale from `CrossEncoder`), strict `INSUFFICIENT_EVIDENCE` prompt, and regex citation span checker verifying every `[file:start-end]` falls inside a retrieved chunk.
+
 ## Interview Prep Checklist
 
 Be ready to explain without opening the code:

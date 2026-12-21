@@ -52,7 +52,14 @@ with st.sidebar:
     use_custom_gate = st.checkbox("Override min reranker score", value=False)
     min_score: float | None = None
     if use_custom_gate:
-        min_score = st.slider("Min reranker logit", min_value=-10.0, max_value=10.0, value=-2.0, step=0.5)
+        min_score = st.slider(
+            "Min reranker score (0–1 probability)",
+            min_value=0.0,
+            max_value=1.0,
+            value=0.005,
+            step=0.005,
+            format="%.3f",
+        )
 
 question = st.text_input(
     "Ask a question about Requests:",
@@ -74,7 +81,10 @@ if st.button("Ask RepoMind", type="primary", disabled=not question.strip()):
             st.stop()
 
     if response.status_code != 200:
-        detail = response.json().get("detail", response.text)
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text
         st.error(f"Error {response.status_code}: {detail}")
         st.stop()
 
@@ -114,7 +124,7 @@ if st.button("Ask RepoMind", type="primary", disabled=not question.strip()):
         source_tag = f" · {chunk['source']}" if chunk["source"] else ""
         label = (
             f"#{chunk['rank']} — {chunk['file_path']}:{chunk['start_line']}-{chunk['end_line']} "
-            f"({chunk['qualname']}{source_tag}) · score={chunk['score']:.3f}"
+            f"({chunk['qualname']}{source_tag}) · score={chunk['score']:.4f}"
         )
         with st.expander(label):
             st.code(chunk["code"], language="python")

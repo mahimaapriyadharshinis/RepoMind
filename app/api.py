@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
@@ -99,9 +100,12 @@ def create_app(
 
     @app.post("/ask", response_model=AskResponse)
     def ask(payload: AskRequest) -> AskResponse:
+        clean_question = payload.question.strip()
+        if not clean_question:
+            raise HTTPException(status_code=422, detail="Question must not be blank.")
         try:
             result = answer_question(
-                question=payload.question.strip(),
+                question=clean_question,
                 retriever=app.state.retriever,
                 mode=payload.mode,
                 top_k=payload.top_k,
@@ -111,6 +115,12 @@ def create_app(
         except (RuntimeError, FileNotFoundError) as exc:
             # Clean setup error (e.g. missing .env API key or index files).
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except httpx.HTTPError as exc:
+            # Clean upstream LLM failure without leaking secrets or stack traces.
+            raise HTTPException(
+                status_code=502,
+                detail=f"Upstream LLM request failed: {type(exc).__name__}",
+            ) from exc
 
         chunks = [
             ChunkResponse(

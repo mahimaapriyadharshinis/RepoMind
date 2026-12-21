@@ -26,9 +26,10 @@ SYSTEM_PROMPT = (
     f"If the provided chunks do not contain enough evidence to answer, respond ONLY with: {REFUSAL_TOKEN}"
 )
 
-# BGE reranker returns raw logits (negative = weak, positive = strong).
-# Calibrate this value on your 15 tune questions.
-DEFAULT_MIN_RERANK_SCORE = -2.0
+# CrossEncoder (sentence-transformers >=5/6) returns sigmoid probabilities in [0, 1]
+# (e.g. ~0.08 on a relevant redirect chunk vs ~0.000 on an unrelated payment query).
+# Calibrate this provisional starting value on your 15 tune questions.
+DEFAULT_MIN_RERANK_SCORE = 0.005
 
 LlmCallable = Callable[[str, str], str]
 
@@ -86,7 +87,8 @@ def extract_citations(text: str) -> list[tuple[str, int, int]]:
     found: list[tuple[str, int, int]] = []
     seen: set[tuple[str, int, int]] = set()
     for file_path, start_str, end_str in CITATION_RE.findall(text):
-        item = (file_path.replace("\\", "/"), int(start_str), int(end_str))
+        normalized = file_path.replace("\\", "/").removeprefix("./")
+        item = (normalized, int(start_str), int(end_str))
         if item not in seen:
             seen.add(item)
             found.append(item)
@@ -216,8 +218,14 @@ def answer_question(
         )
 
     prompt = build_prompt(question, results)
-    active_model = os.getenv("LLM_MODEL", "custom") if llm_fn is None else "injected"
-    caller = call_llm if llm_fn is None else llm_fn
+    if llm_fn is None:
+        # Load .env before reading LLM_MODEL so the very first request reports the real model name.
+        load_dotenv()
+        active_model = os.getenv("LLM_MODEL", "custom").strip() or "custom"
+        caller = call_llm
+    else:
+        active_model = "injected"
+        caller = llm_fn
     raw_answer = caller(SYSTEM_PROMPT, prompt).strip()
     elapsed = (time.perf_counter() - start) * 1000.0
 
