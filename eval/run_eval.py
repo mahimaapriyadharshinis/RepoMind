@@ -85,6 +85,7 @@ def evaluate_mode(
     mode: str,
     split: str = "all",
     top_k: int = 8,
+    cache: dict[tuple[str, Any], list[str]] | None = None,
 ) -> ModeMetrics:
     """Run one retrieval mode over questions and compute Recall@5, Recall@8, and MRR."""
     answerable = [q for q in questions if q.get("relevant")]
@@ -114,6 +115,8 @@ def evaluate_mode(
         latency_ms_sum += (time.perf_counter() - start) * 1000.0
 
         retrieved_ids = [item.chunk["id"] for item in results]
+        if cache is not None:
+            cache[(mode, q["id"])] = retrieved_ids
         relevant_ids: list[str] = q["relevant"]
 
         r5 = recall_at_k(retrieved_ids, relevant_ids, k=5)
@@ -214,6 +217,7 @@ def compare_modes(
     mode_b: str,
     k: int = 5,
     top_k: int = 8,
+    cache: dict[tuple[str, Any], list[str]] | None = None,
 ) -> dict[str, Any]:
     """Compare Recall@k per answerable question: where mode_b is better, worse, or same as mode_a."""
     better: list[Any] = []
@@ -224,8 +228,16 @@ def compare_modes(
         relevant_ids: list[str] = q.get("relevant", [])
         if not relevant_ids:
             continue
-        ids_a = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_a, top_k=top_k)]
-        ids_b = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_b, top_k=top_k)]
+        key_a = (mode_a, q["id"])
+        key_b = (mode_b, q["id"])
+        if cache is not None and key_a in cache:
+            ids_a = cache[key_a]
+        else:
+            ids_a = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_a, top_k=top_k)]
+        if cache is not None and key_b in cache:
+            ids_b = cache[key_b]
+        else:
+            ids_b = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_b, top_k=top_k)]
         score_a = recall_at_k(ids_a, relevant_ids, k=k)
         score_b = recall_at_k(ids_b, relevant_ids, k=k)
         if score_b > score_a + 1e-9:
@@ -307,12 +319,26 @@ def main() -> None:
             retriever.search_vector("warmup", top_k=1)
         if any("rerank" in mode for mode in requested_modes):
             retriever._score_pairs("warmup", ["warmup"])
-        results = [
-            evaluate_mode(retriever, questions, mode=mode, split=args.split)
-            for mode in args.modes
-        ]
+        rankings_cache: dict[tuple[str, Any], list[str]] = {}
+        results: list[ModeMetrics] = []
+        for mode in args.modes:
+            print(f"Evaluating {mode} ({args.split})...", flush=True)
+            m = evaluate_mode(retriever, questions, mode=mode, split=args.split, cache=rankings_cache)
+            print(
+                f"  done: R@5={m.recall_at_5:.3f} R@8={m.recall_at_8:.3f} "
+                f"MRR={m.mrr:.3f} avg={m.avg_latency_ms:.1f}ms",
+                flush=True,
+            )
+            results.append(m)
         comparison = (
-            compare_modes(retriever, questions, mode_a=args.compare[0], mode_b=args.compare[1], k=5)
+            compare_modes(
+                retriever,
+                questions,
+                mode_a=args.compare[0],
+                mode_b=args.compare[1],
+                k=5,
+                cache=rankings_cache,
+            )
             if args.compare
             else None
         )

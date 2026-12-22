@@ -119,30 +119,48 @@ docker compose up --build
 - FastAPI backend: `http://localhost:8000/health`
 - Streamlit UI: `http://localhost:8501`
 
-## Evaluation (Fill With Your Own 50 Questions)
+## Held-Out Results (35 Questions: 14 Single, 14 Multi, 7 Unanswerable)
 
-`eval/questions.json` intentionally ships with only **1 starter question** so no labels or numbers are fabricated.
+*Benchmark note: the 50 questions in `eval/questions.json` (15 `tune`, 35 `held_out`) were drafted with Claude from `data/chunk_list.txt` (manual code-level verification and classmate-written additions in progress). Pinned target: `psf/requests` @ `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`287` unique chunks, `186` call edges).*
 
-To run the real experiment:
-1. Author ~50 questions by reading `data/requests/src/requests/` (~20 `single_function`, ~20 `multi_function`, ~10 `unanswerable` with `"relevant": []`).
-2. Tag 15 as `"split": "tune"` and 35 as `"split": "held_out"`.
-3. Run:
-   ```powershell
-   .venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --compare hybrid_rerank_35 hybrid_calls_rerank
-   .venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --check-refusals
-   ```
-   *(Saves `data/eval_results.json`, `data/compare_results.json`, and `data/refusal_results.json`.)*
-4. Replace `TBD` below with your real held-out output:
-
-| Mode | Recall@5 | Recall@8 | MRR | Avg ms |
+| Mode | Recall@5 | Recall@8 | MRR | Avg ms (CPU) |
 |---|---:|---:|---:|---:|
-| `bm25` | TBD | TBD | TBD | TBD |
-| `vector` | TBD | TBD | TBD | TBD |
-| `hybrid` | TBD | TBD | TBD | TBD |
-| `hybrid_calls` | TBD | TBD | TBD | TBD |
-| `hybrid_rerank` | TBD | TBD | TBD | TBD |
-| `hybrid_rerank_35` *(pool-size control)* | TBD | TBD | TBD | TBD |
-| `hybrid_calls_rerank` | TBD | TBD | TBD | TBD |
+| `bm25` | 0.536 | 0.601 | 0.327 | 2.5 |
+| `vector` | 0.574 | 0.670 | **0.584** | 33.8 |
+| `hybrid` | 0.601 | **0.729** | 0.514 | 39.3 |
+| `hybrid_calls` | **0.637** | 0.682 | 0.509 | 37.6 |
+| `hybrid_rerank` | 0.565 | 0.673 | 0.540 | 13350.4 |
+| `hybrid_rerank_35` *(pool-size control)* | 0.536 | 0.613 | 0.525 | 29080.5 |
+| `hybrid_calls_rerank` | 0.554 | 0.708 | 0.543 | 29595.5 |
+
+**Per-question-type Recall@5 (14 single / 14 multi):**
+- `bm25`: `0.714` single / `0.357` multi
+- `vector`: `0.643` single / `0.506` multi
+- `hybrid`: `0.714` single / `0.488` multi
+- `hybrid_calls`: `0.786` single / `0.488` multi *(caveat: double-counts BM25)*
+- `hybrid_rerank`: `0.643` single / `0.488` multi
+- `hybrid_rerank_35`: `0.643` single / `0.429` multi
+- `hybrid_calls_rerank`: `0.643` single / `0.464` multi
+
+**Pool-size-controlled sign test (`hybrid_calls_rerank` vs `hybrid_rerank_35` at Recall@5):**
+- Better on **1** (`Q41`), worse on **0**, same on **27**, exact two-sided sign-test **`p = 1.0000`** (not statistically significant).
+- At **Recall@8**, `hybrid_calls_rerank` (`0.708`) recovered **+9.5 pts** over `hybrid_rerank_35` (`0.613`), though plain `hybrid` (`0.729`) still led overall.
+
+**Key honest takeaways:**
+1. **Keyword + meaning genuinely complement each other:** BM25 beat Vector on `single_function` R@5 (`0.714` vs `0.643`), while Vector beat BM25 on `multi_function` R@5 (`0.506` vs `0.357`).
+2. **A general English reranker hurt recall on Python code:** `BAAI/bge-reranker-base` (MS MARCO–trained, 512-token cap) dropped `hybrid` from `0.601 → 0.565` R@5 and `0.729 → 0.673` R@8 while running **340× slower** on CPU (`13.4s` vs `39 ms`). Expanding its pool to 35 pure hybrid chunks (`hybrid_rerank_35`) degraded it further (`0.536` R@5 / `0.613` R@8).
+3. **Call expansion did not yield a statistically significant Recall@5 win** over the pool-size control (`p = 1.0000` on 28 answerable held-out questions). Without reranking, `hybrid_calls` reached the highest R@5 (`0.637`, +1 win `Q21`, `p = 1.0000`) but dropped R@8 (`0.729 → 0.682`).
+
+*Refusal accuracy (`--check-refusals`), manual call-edge precision (`X/30`), and 3 investigated failure case studies: TBD.*
+
+## Evaluation Commands
+
+Reproduce the held-out comparison and run refusal accuracy:
+```powershell
+.venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --compare hybrid_rerank_35 hybrid_calls_rerank
+.venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --check-refusals
+```
+*(Saves `data/eval_results.json`, `data/compare_results.json`, and `data/refusal_results.json`.)*
 
 ## Demo Screenshot
 

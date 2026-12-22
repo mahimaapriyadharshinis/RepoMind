@@ -1,11 +1,463 @@
 [
   {
     "id": 1,
-    "question": "Where are redirects followed?",
+    "question": "How does Requests turn a username and password into the Authorization header value?",
     "relevant": [
+      "auth.py::_basic_auth_str"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 2,
+    "question": "What makes Requests treat a response as a redirect it should follow?",
+    "relevant": [
+      "models.py::Response.is_redirect"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 3,
+    "question": "Where does the default User-Agent header that Requests sends come from?",
+    "relevant": [
+      "utils.py::default_user_agent"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 4,
+    "question": "How does Requests turn a 404 or 500 response into a Python exception?",
+    "relevant": [
+      "models.py::Response.raise_for_status"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 5,
+    "question": "Where do Set-Cookie headers from a response get saved into a cookie jar?",
+    "relevant": [
+      "cookies.py::extract_cookies_to_jar"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 6,
+    "question": "How are response hooks that I passed in actually executed?",
+    "relevant": [
+      "hooks.py::dispatch_hook"
+    ],
+    "type": "single_function",
+    "split": "tune"
+  },
+  {
+    "id": 7,
+    "question": "How does Requests avoid leaking my Authorization header to another host after a redirect?",
+    "relevant": [
+      "sessions.py::SessionRedirectMixin.should_strip_auth",
+      "sessions.py::SessionRedirectMixin.rebuild_auth"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  },
+  {
+    "id": 8,
+    "question": "How does Requests work out the next URL and request method as it walks a redirect chain?",
+    "relevant": [
+      "sessions.py::SessionRedirectMixin.get_redirect_target",
+      "sessions.py::SessionRedirectMixin.rebuild_method",
       "sessions.py::SessionRedirectMixin.resolve_redirects"
     ],
     "type": "multi_function",
     "split": "tune"
+  },
+  {
+    "id": 9,
+    "question": "How does Requests decode a JSON response body when the server never declared an encoding?",
+    "relevant": [
+      "models.py::Response.json",
+      "utils.py::guess_json_utf"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  },
+  {
+    "id": 10,
+    "question": "Walk me through what happens between calling requests.get() and the bytes leaving through urllib3.",
+    "relevant": [
+      "api.py::request",
+      "sessions.py::Session.request",
+      "sessions.py::Session.send",
+      "adapters.py::HTTPAdapter.send"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  },
+  {
+    "id": 11,
+    "question": "How does a files= upload with extra form fields become a multipart request body?",
+    "relevant": [
+      "models.py::PreparedRequest.prepare_body",
+      "models.py::RequestEncodingMixin._encode_files"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  },
+  {
+    "id": 12,
+    "question": "How does Requests decide which proxy to use for a URL, including environment variables and no_proxy?",
+    "relevant": [
+      "utils.py::resolve_proxies",
+      "utils.py::get_environ_proxies",
+      "utils.py::should_bypass_proxies"
+    ],
+    "type": "multi_function",
+    "split": "tune"
+  },
+  {
+    "id": 13,
+    "question": "How do I open a WebSocket connection using Requests?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "tune"
+  },
+  {
+    "id": 14,
+    "question": "Does Requests support HTTP/2 multiplexing, and how do I switch it on?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "tune"
+  },
+  {
+    "id": 15,
+    "question": "How can I make an awaitable async request with Requests?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "tune"
+  },
+  {
+    "id": 16,
+    "question": "How does Requests pick up credentials from my ~/.netrc file?",
+    "relevant": [
+      "utils.py::get_netrc_auth"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 17,
+    "question": "What cleans up a URL containing raw spaces or odd percent-escapes before it is sent?",
+    "relevant": [
+      "utils.py::requote_uri"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 18,
+    "question": "How do I register a custom transport adapter for one URL prefix?",
+    "relevant": [
+      "sessions.py::Session.mount"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 19,
+    "question": "I'm tailing a big streamed log endpoint: what do I call to get each line as it arrives?",
+    "relevant": [
+      "models.py::Response.iter_lines"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 20,
+    "question": "Through a plain-http proxy the request line carries the whole URL: where is that decision made?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.request_url"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 21,
+    "question": "When I set proxies={'https': ...}, where is the object that tunnels through it created, and how are SOCKS proxies handled?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.proxy_manager_for"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 22,
+    "question": "Which module-level function opens and then closes a throwaway Session when I call requests.post()?",
+    "relevant": [
+      "api.py::request"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 23,
+    "question": "What happens to a file-like request body when a redirect means it must be sent again?",
+    "relevant": [
+      "utils.py::rewind_body"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 24,
+    "question": "How does Requests work out the length of a file or stream body?",
+    "relevant": [
+      "utils.py::super_len"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 25,
+    "question": "How is the filename guessed for a file object I upload?",
+    "relevant": [
+      "utils.py::guess_filename"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 26,
+    "question": "What controls how many keep-alive connections a Session reuses per host?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.init_poolmanager"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 27,
+    "question": "How are credentials written inside a URL like https://user:pass@host extracted?",
+    "relevant": [
+      "utils.py::get_auth_from_url"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 28,
+    "question": "What does the bug-report helper collect about my environment?",
+    "relevant": [
+      "help.py::info"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 29,
+    "question": "Where does the requests.codes lookup table (codes.ok, codes.not_found) get populated?",
+    "relevant": [
+      "status_codes.py::_init"
+    ],
+    "type": "single_function",
+    "split": "held_out"
+  },
+  {
+    "id": 30,
+    "question": "Why does response.headers ignore capitalization on lookup but still show the original casing when I iterate?",
+    "relevant": [
+      "structures.py::CaseInsensitiveDict.__setitem__",
+      "structures.py::CaseInsensitiveDict.__getitem__",
+      "structures.py::CaseInsensitiveDict.__iter__"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 31,
+    "question": "How does digest authentication run end to end, from the 401 challenge to the retried request?",
+    "relevant": [
+      "auth.py::HTTPDigestAuth.handle_401",
+      "auth.py::HTTPDigestAuth.build_digest_header",
+      "auth.py::HTTPDigestAuth.__call__"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 32,
+    "question": "How do cookies from one response end up on the next request in the same Session?",
+    "relevant": [
+      "cookies.py::extract_cookies_to_jar",
+      "cookies.py::merge_cookies",
+      "models.py::PreparedRequest.prepare_cookies",
+      "cookies.py::get_cookie_header"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 33,
+    "question": "How do per-request headers and params get combined with Session-level defaults?",
+    "relevant": [
+      "sessions.py::merge_setting",
+      "sessions.py::Session.prepare_request"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 34,
+    "question": "How does streaming a download in chunks work, including decoding each chunk to text?",
+    "relevant": [
+      "models.py::Response.iter_content",
+      "utils.py::stream_decode_response_unicode"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 35,
+    "question": "How does Requests choose the encoding it uses to turn response bytes into text?",
+    "relevant": [
+      "models.py::Response.text",
+      "models.py::Response.apparent_encoding",
+      "utils.py::get_encoding_from_headers"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 36,
+    "question": "After urllib3 hands back its raw reply, where do status code, headers, encoding and cookies get copied onto the object I receive?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.build_response",
+      "models.py::Response.__init__"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 37,
+    "question": "I set REQUESTS_CA_BUNDLE and also pass cert=(client.crt, client.key): where do these end up configuring TLS on the connection?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.cert_verify",
+      "sessions.py::Session.merge_environment_settings"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 38,
+    "question": "How do max_retries and timeouts behave when the connection to the server fails?",
+    "relevant": [
+      "adapters.py::HTTPAdapter.__init__",
+      "adapters.py::HTTPAdapter.send"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 39,
+    "question": "How does a hook I pass get registered and later fired when the response arrives?",
+    "relevant": [
+      "models.py::RequestHooksMixin.register_hook",
+      "models.py::PreparedRequest.prepare_hooks",
+      "hooks.py::dispatch_hook"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 40,
+    "question": "How is the final request URL built from a base URL plus a params dict?",
+    "relevant": [
+      "models.py::PreparedRequest.prepare_url",
+      "models.py::RequestEncodingMixin._encode_params",
+      "utils.py::requote_uri"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 41,
+    "question": "How does Requests keep proxy settings correct when a redirect lands on a different host?",
+    "relevant": [
+      "sessions.py::SessionRedirectMixin.rebuild_proxies",
+      "utils.py::resolve_proxies"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 42,
+    "question": "How does a Request object become a sendable PreparedRequest inside a Session?",
+    "relevant": [
+      "sessions.py::Session.prepare_request",
+      "models.py::PreparedRequest.prepare"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 43,
+    "question": "What cleans up the connection when I use a response in a with-block?",
+    "relevant": [
+      "models.py::Response.__exit__",
+      "models.py::Response.close"
+    ],
+    "type": "multi_function",
+    "split": "held_out"
+  },
+  {
+    "id": 44,
+    "question": "How does Requests cache responses on disk between runs?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 45,
+    "question": "How do I send a GraphQL query using a built-in Requests helper?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 46,
+    "question": "How does Requests automatically refresh an expired OAuth2 access token?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 47,
+    "question": "Does Requests have a built-in rate limiter to throttle requests per second?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 48,
+    "question": "How do I parse an HTML response into a DOM tree using Requests?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 49,
+    "question": "How does Requests send many requests in parallel with a thread pool?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
+  },
+  {
+    "id": 50,
+    "question": "How does Requests validate a JSON response against a schema?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "held_out"
   }
 ]
