@@ -196,6 +196,47 @@ def evaluate_refusals(
     )
 
 
+def compare_modes(
+    retriever: Any,
+    questions: list[dict[str, Any]],
+    mode_a: str,
+    mode_b: str,
+    k: int = 5,
+    top_k: int = 8,
+) -> dict[str, Any]:
+    """Compare Recall@k per answerable question: where mode_b is better, worse, or same as mode_a."""
+    better: list[Any] = []
+    worse: list[Any] = []
+    same: list[Any] = []
+
+    for q in questions:
+        relevant_ids: list[str] = q.get("relevant", [])
+        if not relevant_ids:
+            continue
+        ids_a = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_a, top_k=top_k)]
+        ids_b = [item.chunk["id"] for item in retriever.retrieve(q["question"], mode=mode_b, top_k=top_k)]
+        score_a = recall_at_k(ids_a, relevant_ids, k=k)
+        score_b = recall_at_k(ids_b, relevant_ids, k=k)
+        if score_b > score_a + 1e-9:
+            better.append(q["id"])
+        elif score_b < score_a - 1e-9:
+            worse.append(q["id"])
+        else:
+            same.append(q["id"])
+
+    return {
+        "mode_a": mode_a,
+        "mode_b": mode_b,
+        "k": k,
+        "better_count": len(better),
+        "worse_count": len(worse),
+        "same_count": len(same),
+        "better_ids": better,
+        "worse_ids": worse,
+        "same_ids": same,
+    }
+
+
 def format_type_breakdown(metrics_list: list[ModeMetrics]) -> str:
     """Format per-question-type metrics as a readable Markdown table."""
     lines = [
@@ -233,6 +274,9 @@ def main() -> None:
     parser.add_argument("--split", choices=["all", "tune", "held_out"], default="all")
     parser.add_argument("--check-refusals", action="store_true", help="Also run answer_question refusal accuracy (uses LLM).")
     parser.add_argument("--refusal-mode", default="hybrid_calls_rerank")
+    parser.add_argument("--refusal-out", type=Path, default=Path("data/refusal_results.json"))
+    parser.add_argument("--compare", nargs=2, metavar=("MODE_A", "MODE_B"), default=None, help="Compare Recall@5 per question (e.g. hybrid_rerank_35 hybrid_calls_rerank).")
+    parser.add_argument("--compare-out", type=Path, default=Path("data/compare_results.json"))
     parser.add_argument("--out", type=Path, default=Path("data/eval_results.json"))
     args = parser.parse_args()
 
@@ -242,15 +286,23 @@ def main() -> None:
 
     with Retriever(data_dir=args.data_dir) as retriever:
         validate_relevant_ids(questions, set(retriever.chunks_by_id.keys()))
+        requested_modes = set(args.modes)
+        if args.compare:
+            requested_modes.update(args.compare)
         # Warm up dense models once so cold startup doesn't distort first mode's latency.
-        if any(mode != "bm25" for mode in args.modes):
+        if any(mode != "bm25" for mode in requested_modes):
             retriever.search_vector("warmup", top_k=1)
-        if any("rerank" in mode for mode in args.modes):
+        if any("rerank" in mode for mode in requested_modes):
             retriever._score_pairs("warmup", ["warmup"])
         results = [
             evaluate_mode(retriever, questions, mode=mode, split=args.split)
             for mode in args.modes
         ]
+        comparison = (
+            compare_modes(retriever, questions, mode_a=args.compare[0], mode_b=args.compare[1], k=5)
+            if args.compare
+            else None
+        )
         refusal = (
             evaluate_refusals(retriever, questions, mode=args.refusal_mode, split=args.split)
             if args.check_refusals
@@ -260,13 +312,6 @@ def main() -> None:
     print(format_markdown_table(results))
     if any(m.by_type for m in results):
         print("\n" + format_type_breakdown(results))
-    if refusal is not None:
-        print(
-            f"\nRefusal accuracy ({refusal.mode}, split={refusal.split}): "
-            f"{refusal.overall_accuracy:.3f} "
-            f"(unanswerable refused {refusal.unanswerable_refused}/{refusal.unanswerable_total}, "
-            f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total})"
-        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
@@ -274,6 +319,28 @@ def main() -> None:
         encoding="utf-8",
     )
     print(f"\nSaved results to {args.out}")
+
+    if comparison is not None:
+        args.compare_out.parent.mkdir(parents=True, exist_ok=True)
+        args.compare_out.write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+        print(
+            f"Per-question Recall@5 ({comparison['mode_b']} vs {comparison['mode_a']}): "
+            f"better on {comparison['better_count']} {comparison['better_ids']}, "
+            f"worse on {comparison['worse_count']} {comparison['worse_ids']}, "
+            f"same on {comparison['same_count']} {comparison['same_ids']} "
+            f"(saved to {args.compare_out})"
+        )
+
+    if refusal is not None:
+        args.refusal_out.parent.mkdir(parents=True, exist_ok=True)
+        args.refusal_out.write_text(json.dumps(asdict(refusal), indent=2), encoding="utf-8")
+        print(
+            f"Refusal accuracy ({refusal.mode}, split={refusal.split}): "
+            f"{refusal.overall_accuracy:.3f} "
+            f"(unanswerable refused {refusal.unanswerable_refused}/{refusal.unanswerable_total}, "
+            f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total}) "
+            f"(saved to {args.refusal_out})"
+        )
 
 
 if __name__ == "__main__":

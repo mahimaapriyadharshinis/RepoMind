@@ -118,6 +118,36 @@ def test_evaluate_refusals_counts_hits_and_false_refusals() -> None:
     assert metrics.overall_accuracy == pytest.approx(1.0)
 
 
+def test_compare_modes_reports_better_worse_same() -> None:
+    from eval.run_eval import compare_modes
+
+    class DualRetriever:
+        def retrieve(self, query: str, mode: str, top_k: int = 8) -> list[SearchResult]:
+            rankings = {
+                ("q1", "a"): ["x"],
+                ("q1", "b"): ["t1"],   # b better
+                ("q2", "a"): ["t2"],
+                ("q2", "b"): ["x"],    # b worse
+                ("q3", "a"): ["t3"],
+                ("q3", "b"): ["t3"],   # same
+            }
+            return [
+                SearchResult(chunk={"id": cid}, score=1.0, rank=1, mode=mode)
+                for cid in rankings.get((query, mode), [])
+            ]
+
+    questions = [
+        {"id": 1, "question": "q1", "relevant": ["t1"]},
+        {"id": 2, "question": "q2", "relevant": ["t2"]},
+        {"id": 3, "question": "q3", "relevant": ["t3"]},
+        {"id": 4, "question": "q4", "relevant": []},  # unanswerable skipped
+    ]
+    diff = compare_modes(DualRetriever(), questions, mode_a="a", mode_b="b", k=5)
+    assert diff["better_ids"] == [1]
+    assert diff["worse_ids"] == [2]
+    assert diff["same_ids"] == [3]
+
+
 def test_load_questions_filters_by_split(tmp_path: Path) -> None:
     data = [
         {"id": 1, "question": "t", "relevant": ["a"], "split": "tune"},
