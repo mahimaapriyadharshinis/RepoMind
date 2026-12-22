@@ -206,3 +206,19 @@ def test_callgraph_links_unique_constructor_to_init() -> None:
     graph = build_callgraph_from_sources({"w.py": src}, chunks, commit="abc")
     assert graph["calls"]["w.py::make_widget"] == ["w.py::Widget.__init__"]
     assert graph["stats"]["resolved_ctor"] == 1
+
+
+def test_callgraph_skips_exception_class_constructors() -> None:
+    exc_src = "class ConnectTimeout(Exception):\n    pass\n"
+    app_src = "def send():\n    raise ConnectTimeout('boom')\n"
+    chunks = [
+        *[c.__dict__ for c in parse_source(exc_src, file_path="exceptions.py")],
+        *[c.__dict__ for c in parse_source(app_src, file_path="adapters.py")],
+    ]
+    graph = build_callgraph_from_sources(
+        {"exceptions.py": exc_src, "adapters.py": app_src},
+        chunks,
+        commit="abc",
+    )
+    assert "adapters.py::send" not in graph["calls"]
+    assert graph["stats"]["skipped_exception_ctor"] == 1

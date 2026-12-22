@@ -111,7 +111,10 @@ def build_callgraph_from_sources(
         qualname: str = chunk["qualname"]
 
         if kind == "class":
-            # Track classes for conservative constructor-call linking (ClassName(...)).
+            # Track non-exception classes for conservative constructor-call linking.
+            # Skipping exceptions.py prevents noisy edges like HTTPAdapter.send -> ConnectTimeout.
+            if fp.endswith("exceptions.py"):
+                continue
             file_classes[fp][name].append(cid)
             repo_classes[name].append(cid)
             continue
@@ -136,6 +139,13 @@ def build_callgraph_from_sources(
         "skipped_ambiguous": 0,
         "skipped_unknown": 0,
         "skipped_other_attr": 0,
+        "skipped_exception_ctor": 0,
+    }
+
+    exception_class_names = {
+        chunk["name"]
+        for chunk in chunks
+        if chunk.get("kind") == "class" and chunk["file_path"].endswith("exceptions.py")
     }
 
     def resolve_ctor_target(cls_chunk_id: str) -> str:
@@ -205,6 +215,8 @@ def build_callgraph_from_sources(
                                 stats["resolved_ctor"] += 1
                             elif len(global_ctors) > 1:
                                 stats["skipped_ambiguous"] += 1
+                            elif name in exception_class_names:
+                                stats["skipped_exception_ctor"] += 1
                             else:
                                 stats["skipped_unknown"] += 1
 
@@ -279,6 +291,7 @@ def main() -> None:
     print(
         f"Built call graph -> {s['edge_count']} unique edges "
         f"(direct={s['resolved_direct']}, self={s['resolved_self']}, ctor={s['resolved_ctor']}, "
+        f"skipped_exception_ctor={s['skipped_exception_ctor']}, "
         f"skipped_ambiguous={s['skipped_ambiguous']}, "
         f"skipped_other_attr={s['skipped_other_attr']}, "
         f"skipped_unknown={s['skipped_unknown']}) saved to {args.out}"
