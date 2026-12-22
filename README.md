@@ -8,8 +8,8 @@ A plain-Python code question-answering (RAG) system over [`psf/requests`](https:
 
 **Key findings (`n=28` answerable held-out `psf/requests` questions, `49` gold chunks; `7` unanswerable — all JSON artifacts in `results/`):**
 - **Call expansion gave no statistically significant Recall@5 gain** over a pool-size control (`+1/-0`, `p = 1.0000`) — `hybrid` top 20 already held **41/49 (83.7%)** of gold chunks, leaving only **2/49 (4.1%)** newly added by `call_expand`.
-- **Plain `hybrid` (`0.729` R@8, `39 ms`) matched `bge-reranker-base` (`0.673` R@8, `13.4 s`) statistically** (`+1/-3`, `p = 0.6250` at R@8; `+2/-3`, `p = 1.0000` at R@5) while running **~340× faster** on CPU; **10/49** gold chunks sit at `hybrid` ranks 9–20 (`77.6%` in top 15).
-- **Refusal & citation provenance (`hybrid` + `gemini-2.5-flash`, `35` held-out):** refused **`7/7` unanswerable** questions (`5/28` false refusals on answerable questions; `0.857` accuracy) with **`83` checked citations, `0` flagged, and `0` missing** across all `23` non-refused answers.
+- **Plain `hybrid` (`0.729` R@8, `39 ms`) showed no statistically significant recall difference from `bge-reranker-base` (`0.673` R@8, `13.4 s`)** (`+1/-3`, `p = 0.6250` at R@8; `+2/-3`, `p = 1.0000` at R@5; `n = 28`) while running **~340× faster** on CPU; **10/49** gold chunks sit at `hybrid` ranks 9–20 (`77.6%` in top 15).
+- **Refusal & citation check (`hybrid` + `gemini-2.5-flash`, `35` held-out):** refused **`7/7` easy unanswerable** questions (`5/28` answerable refusals: `3` full retrieval misses, `1` partial miss, `1` true LLM refusal on `Q22`), with **`75` checked citations, `3` flagged (caught on `Q26`, `Q28`), and `0` missing** across `23` non-refused answers.
 - **Filtering out whole-class chunks (`0/50` gold labels are classes)** shifted `hybrid` R@5 `0.601 → 0.676` (`+4/-0`, `p = 0.125`) and R@8 `0.729 → 0.693` (`+2/-3`, `p = 1.000`) — not statistically significant and not adopted as default.
 
 ## How It Works
@@ -182,13 +182,18 @@ Whole-class chunks occupied **48/224 (21.4%)** of `bm25`, **45/224 (20.1%)** of 
 | Metric | Value |
 |---|---:|
 | Overall refusal accuracy | **0.857** (`30/35`) |
-| Unanswerable correctly refused | **7/7** (`100%`) |
-| Answerable false refusals | **5/28** (`17.9%`) |
-| Checked citations (in retrieved chunks) | **83** |
-| Flagged citations (outside retrieved chunks) | **0** |
+| Unanswerable correctly refused *(easy absent features)* | **7/7** (`100%`) |
+| Answerable refusals (breakdown below) | **5/28** (`17.9%`) |
+| Checked citations (in retrieved chunks) | **75** |
+| Flagged citations (outside retrieved chunks) | **3** (`Q26`: 2, `Q28`: 1) |
 | Non-refused answers missing citations | **0** |
 
-*Note: citation checking verifies file and line-range provenance against retrieved chunks, not semantic entailment; manual answer-correctness grading is separate.*
+*False-refusal diagnosis (`per_question` in `results/held_out_refusals.json`):*
+- **Full retrieval miss (`0/gold` in top 8 — justified refusal):** `Q21` (`0/1`), `Q30` (`0/3`), `Q40` (`0/3`).
+- **Partial retrieval miss:** `Q43` (`1/2` — had `Response.close`, missed `Response.__exit__`).
+- **True LLM false refusal (all gold retrieved):** `Q22` (`1/1` — `api.py::request` was retrieved; `api.py::post` was not shown to confirm the caller link).
+
+*Caveats: the 7 unanswerable questions test clearly absent features (e.g., WebSockets, GraphQL), so `7/7` is weak evidence of hard-refusal robustness. Citation checking verifies file and line-range provenance against retrieved chunks, not semantic entailment; manual answer-correctness grading is separate. Tune-split pool diagnostics (`n=12` answerable, `22` gold chunks) are saved in `results/tune_diagnostics.json` (`16/22` in top 8, `18/22` in top 15/20, `21/22` in top 35; filtering classes on `tune` moved `hybrid` R@8 `0.792 → 0.917`, `+2/-0`, `p = 0.500`).*
 
 *Benchmark-bias caveat: `0/50` labels in `eval/questions.json` are class chunks, so removing classes cannot hurt recall by construction here (and would hurt class-overview questions like "what does `HTTPAdapter` do?"). Because this ablation was inspected on `held_out` and no difference reached `p < 0.05`, class filtering is exposed as an opt-in flag (`--exclude-classes`) rather than enabled by default.*
 

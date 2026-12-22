@@ -43,6 +43,7 @@ class RefusalMetrics:
     flagged_citations_total: int = 0
     answers_with_flagged_citations: int = 0
     answers_missing_citations: int = 0
+    per_question: list[dict[str, Any]] | None = None
 
 
 def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int) -> float:
@@ -182,6 +183,7 @@ def evaluate_refusals(
     flagged_total = 0
     answers_with_flagged = 0
     answers_missing = 0
+    per_question: list[dict[str, Any]] = []
 
     for q in questions:
         result = answer_question(
@@ -191,7 +193,10 @@ def evaluate_refusals(
             min_score=min_score,
             llm_fn=llm_fn,
         )
-        is_unanswerable = not q.get("relevant")
+        gold_ids: list[str] = q.get("relevant", [])
+        retrieved_ids = {item.chunk["id"] for item in result.retrieved}
+        missing_gold = [cid for cid in gold_ids if cid not in retrieved_ids]
+        is_unanswerable = not gold_ids
         if is_unanswerable:
             unans_total += 1
             if result.refused:
@@ -208,6 +213,20 @@ def evaluate_refusals(
                 elif not result.valid_citations:
                     answers_missing += 1
 
+        per_question.append(
+            {
+                "id": q["id"],
+                "type": q.get("type", "unknown"),
+                "refused": result.refused,
+                "refusal_reason": result.refusal_reason,
+                "gold_count": len(gold_ids),
+                "gold_in_top_k": len(gold_ids) - len(missing_gold),
+                "missing_gold": missing_gold,
+                "checked_citations": len(result.valid_citations),
+                "flagged_citations": len(result.invalid_citations),
+            }
+        )
+
     total = unans_total + ans_total
     correct = unans_refused + (ans_total - ans_false_refusal)
     return RefusalMetrics(
@@ -222,6 +241,7 @@ def evaluate_refusals(
         flagged_citations_total=flagged_total,
         answers_with_flagged_citations=answers_with_flagged,
         answers_missing_citations=answers_missing,
+        per_question=per_question,
     )
 
 
