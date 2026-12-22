@@ -6,6 +6,11 @@ A plain-Python code question-answering (RAG) system over [`psf/requests`](https:
 
 **Core experiment:** Does following 1-hop function calls retrieve more of the right code than hybrid search (BM25 + dense vectors + RRF) alone?
 
+**Key findings (35 held-out `psf/requests` questions — 28 answerable, 7 unanswerable):**
+- **Call expansion had no statistically significant Recall@5 gain** over a pool-size control (`+1/-0`, `p = 1.0000`) — pool diagnostic shows `hybrid` top 20 already contained **41/49 (83.7%)** of gold chunks, leaving only **2/49 (4.1%)** newly added by `call_expand`.
+- **Plain `hybrid` (`0.729` R@8, `39 ms`) beat `bge-reranker-base` (`0.673` R@8, `13.4 s`)** while running **~340× faster** on CPU.
+- **Whole-class chunks occupied 16–21% of top-8 slots**; filtering them out lifted `hybrid` R@5 from **`0.601 → 0.676` (+7.5 pts)** and `vector` R@8 from **`0.670 → 0.732` (+6.2 pts)** at zero latency cost.
+
 ## How It Works
 
 ```text
@@ -34,13 +39,13 @@ repomind/
     parse.py         # Tree-sitter AST parser -> data/chunks.json
     index.py         # Code tokenizer, BM25 JSON, local Qdrant vector index
     callgraph.py     # Direct & self.method call graph (skips ambiguous matches)
-    retrieve.py      # 6 selectable retrieval modes + BGE reranker
+    retrieve.py      # 7 selectable retrieval modes + BGE reranker
     answer.py        # Grounded prompt, swappable OpenAI-compat LLM, citation check
     api.py           # FastAPI backend (/health, /ask)
   ui/
     streamlit_app.py # Streamlit web UI
   eval/
-    questions.json   # Starter template (replace with 50 human-written questions)
+    questions.json   # 50 evaluation questions (15 tune, 35 held_out)
     run_eval.py      # Recall@5, Recall@8, MRR, and latency comparison table
   tests/             # Offline pytest suite
   Dockerfile
@@ -146,10 +151,26 @@ docker compose up --build
 - Better on **1** (`Q41`), worse on **0**, same on **27**, exact two-sided sign-test **`p = 1.0000`** (not statistically significant).
 - At **Recall@8**, `hybrid_calls_rerank` (`0.708`) recovered **+9.5 pts** over `hybrid_rerank_35` (`0.613`), though plain `hybrid` (`0.729`) still led overall.
 
-**Key honest takeaways:**
-1. **Keyword + meaning genuinely complement each other:** BM25 beat Vector on `single_function` R@5 (`0.714` vs `0.643`), while Vector beat BM25 on `multi_function` R@5 (`0.506` vs `0.357`).
-2. **A general English reranker hurt recall on Python code:** `BAAI/bge-reranker-base` (MS MARCO–trained, 512-token cap) dropped `hybrid` from `0.601 → 0.565` R@5 and `0.729 → 0.673` R@8 while running **340× slower** on CPU (`13.4s` vs `39 ms`). Expanding its pool to 35 pure hybrid chunks (`hybrid_rerank_35`) degraded it further (`0.536` R@5 / `0.613` R@8).
-3. **Call expansion did not yield a statistically significant Recall@5 win** over the pool-size control (`p = 1.0000` on 28 answerable held-out questions). Without reranking, `hybrid_calls` reached the highest R@5 (`0.637`, +1 win `Q21`, `p = 1.0000`) but dropped R@8 (`0.729 → 0.682`).
+**Key honest takeaways (with 28 answerable questions, each question moves overall recall by ~3.6 pts; ~7.1 pts per type):**
+1. **Keyword vs meaning by question type (`n=14` each — suggestive, not conclusive):** BM25 edged Vector on `single_function` R@5 (`0.714` vs `0.643`, ~1 question), while Vector led on `multi_function` R@5 (`0.506` vs `0.357`).
+2. **A general English reranker hurt recall on Python code:** `BAAI/bge-reranker-base` dropped `hybrid` from `0.601 → 0.565` R@5 and `0.729 → 0.673` R@8 while running **~340× slower** on CPU (`13.4s` vs `39 ms`). Expanding its pool to 35 pure hybrid chunks (`hybrid_rerank_35`) degraded it further (`0.536` R@5 / `0.613` R@8). *Untested hypothesis:* MS MARCO web-passage training and 512-token truncation mismatch Python code.
+3. **Why call expansion showed a null result (pool diagnostic across 49 gold chunks):**
+   - Already in `hybrid` top 8: **31/49 (63.3%)**
+   - Already in `hybrid` top 20: **41/49 (83.7%)**
+   - Already in `hybrid` top 35 (control): **43/49 (87.8%)**
+   - **Newly added by `call_expand`** (outside `hybrid` top 20): **2/49 (4.1%)** — `Q21` (`HTTPAdapter.proxy_manager_for`) and `Q32` (`merge_cookies`)
+   - Missing from `hybrid top 20 + call_expand`: **6/49 (12.2%)**
+   Because `hybrid` top 20 already covered 83.7% of gold chunks, call expansion had little room to add new hits (`+1/-0` at R@5 vs `hybrid_rerank_35`, `p = 1.0000`).
+
+**Whole-class chunk ablation (filtering out `kind == "class"` at query time, 28 answerable held-out questions):**
+Whole-class chunks occupied **48/224 (21.4%)** of `bm25`, **45/224 (20.1%)** of `vector`, **42/224 (18.8%)** of `hybrid`, and **36/224 (16.1%)** of `hybrid_calls` top-8 slots (none are gold labels in this benchmark):
+
+| Mode | R@5 (Before → After) | R@8 (Before → After) | MRR (Before → After) |
+|---|---:|---:|---:|
+| `bm25` | 0.536 → 0.548 | 0.601 → 0.601 | 0.327 → 0.376 |
+| `vector` | 0.574 → 0.622 | 0.670 → **0.732** | 0.584 → **0.635** |
+| `hybrid` | 0.601 → **0.676** | **0.729** → 0.693 | 0.514 → 0.573 |
+| `hybrid_calls` | 0.637 → **0.676** | 0.682 → 0.693 | 0.509 → 0.570 |
 
 ## Evaluation Commands
 
