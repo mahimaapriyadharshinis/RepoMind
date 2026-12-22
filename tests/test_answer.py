@@ -147,3 +147,35 @@ def test_load_llm_config_requires_api_key_for_remote_endpoint(monkeypatch: pytes
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         load_llm_config()
+
+
+def test_call_llm_retries_on_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.answer import call_llm
+
+    class FakeResp:
+        def __init__(self, status_code: int, body: dict[str, object]) -> None:
+            self.status_code = status_code
+            self._body = body
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> dict[str, object]:
+            return self._body
+
+    calls = 0
+
+    def fake_post(*args: object, **kwargs: object) -> FakeResp:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return FakeResp(429, {})
+        return FakeResp(200, {"choices": [{"message": {"content": "ok [a.py:1-2]"}}]})
+
+    monkeypatch.setattr("app.answer.load_llm_config", lambda: ("https://api.example.com/v1", "k", "m"))
+    monkeypatch.setattr("app.answer.time.sleep", lambda _: None)
+    monkeypatch.setattr("app.answer.httpx.post", fake_post)
+
+    assert call_llm("sys", "user", max_retries=2, retry_delay_s=0.0) == "ok [a.py:1-2]"
+    assert calls == 2

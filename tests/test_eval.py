@@ -146,6 +146,15 @@ def test_compare_modes_reports_better_worse_same() -> None:
     assert diff["better_ids"] == [1]
     assert diff["worse_ids"] == [2]
     assert diff["same_ids"] == [3]
+    assert diff["sign_test_p"] == pytest.approx(1.0)
+
+
+def test_exact_sign_test_p_value() -> None:
+    from eval.run_eval import exact_sign_test_p_value
+
+    assert exact_sign_test_p_value(0, 0) == pytest.approx(1.0)
+    assert exact_sign_test_p_value(5, 0) == pytest.approx(2 / 32)
+    assert exact_sign_test_p_value(10, 0) < 0.01
 
 
 def test_load_questions_filters_by_split(tmp_path: Path) -> None:

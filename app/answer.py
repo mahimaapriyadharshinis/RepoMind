@@ -148,8 +148,10 @@ def call_llm(
     system_prompt: str,
     user_prompt: str,
     timeout_s: float = 60.0,
+    max_retries: int = 3,
+    retry_delay_s: float = 2.0,
 ) -> str:
-    """Call any OpenAI-compatible /chat/completions endpoint via plain httpx."""
+    """Call any OpenAI-compatible /chat/completions endpoint with retry on 429/5xx."""
     base_url, api_key, model = load_llm_config()
     url = f"{base_url}/chat/completions"
     headers = {"Content-Type": "application/json"}
@@ -164,10 +166,17 @@ def call_llm(
             {"role": "user", "content": user_prompt},
         ],
     }
-    response = httpx.post(url, headers=headers, json=payload, timeout=timeout_s)
-    response.raise_for_status()
-    data = response.json()
-    return str(data["choices"][0]["message"]["content"]).strip()
+    for attempt in range(max_retries + 1):
+        response = httpx.post(url, headers=headers, json=payload, timeout=timeout_s)
+        if response.status_code in (429, 500, 502, 503, 504) and attempt < max_retries:
+            wait_s = retry_delay_s * (2**attempt)
+            time.sleep(wait_s)
+            continue
+        response.raise_for_status()
+        data = response.json()
+        return str(data["choices"][0]["message"]["content"]).strip()
+
+    raise RuntimeError("LLM request failed after retries.")
 
 
 def answer_question(

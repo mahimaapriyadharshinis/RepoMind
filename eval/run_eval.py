@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -196,6 +197,16 @@ def evaluate_refusals(
     )
 
 
+def exact_sign_test_p_value(wins: int, losses: int) -> float:
+    """Two-sided exact binomial sign test p-value (p=0.5 under no difference)."""
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    k = min(wins, losses)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2**n)
+    return min(1.0, 2.0 * tail)
+
+
 def compare_modes(
     retriever: Any,
     questions: list[dict[str, Any]],
@@ -224,6 +235,7 @@ def compare_modes(
         else:
             same.append(q["id"])
 
+    p_value = exact_sign_test_p_value(len(better), len(worse))
     return {
         "mode_a": mode_a,
         "mode_b": mode_b,
@@ -231,6 +243,7 @@ def compare_modes(
         "better_count": len(better),
         "worse_count": len(worse),
         "same_count": len(same),
+        "sign_test_p": p_value,
         "better_ids": better,
         "worse_ids": worse,
         "same_ids": same,
@@ -327,7 +340,8 @@ def main() -> None:
             f"Per-question Recall@5 ({comparison['mode_b']} vs {comparison['mode_a']}): "
             f"better on {comparison['better_count']} {comparison['better_ids']}, "
             f"worse on {comparison['worse_count']} {comparison['worse_ids']}, "
-            f"same on {comparison['same_count']} {comparison['same_ids']} "
+            f"same on {comparison['same_count']} {comparison['same_ids']}, "
+            f"sign-test p={comparison['sign_test_p']:.4f} "
             f"(saved to {args.compare_out})"
         )
 
