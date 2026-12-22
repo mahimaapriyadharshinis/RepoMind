@@ -121,7 +121,7 @@ docker compose up --build
 
 ## Held-Out Results (35 Questions: 14 Single, 14 Multi, 7 Unanswerable)
 
-*Benchmark note: the 50 questions in `eval/questions.json` (15 `tune`, 35 `held_out`) were drafted with Claude from `data/chunk_list.txt` (manual code-level verification and classmate-written additions in progress). Pinned target: `psf/requests` @ `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`287` unique chunks, `186` call edges).*
+*Benchmark note: `eval/questions.json` contains 50 questions (15 `tune`, 35 `held_out`) drafted with AI assistance from the parsed chunk list. Pinned target: `psf/requests` @ `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`287` unique chunks, `186` static call edges).*
 
 | Mode | Recall@5 | Recall@8 | MRR | Avg ms (CPU) |
 |---|---:|---:|---:|---:|
@@ -151,8 +151,6 @@ docker compose up --build
 2. **A general English reranker hurt recall on Python code:** `BAAI/bge-reranker-base` (MS MARCO–trained, 512-token cap) dropped `hybrid` from `0.601 → 0.565` R@5 and `0.729 → 0.673` R@8 while running **340× slower** on CPU (`13.4s` vs `39 ms`). Expanding its pool to 35 pure hybrid chunks (`hybrid_rerank_35`) degraded it further (`0.536` R@5 / `0.613` R@8).
 3. **Call expansion did not yield a statistically significant Recall@5 win** over the pool-size control (`p = 1.0000` on 28 answerable held-out questions). Without reranking, `hybrid_calls` reached the highest R@5 (`0.637`, +1 win `Q21`, `p = 1.0000`) but dropped R@8 (`0.729 → 0.682`).
 
-*Refusal accuracy (`--check-refusals`), manual call-edge precision (`X/30`), and 3 investigated failure case studies: TBD.*
-
 ## Evaluation Commands
 
 Reproduce the held-out comparison and run refusal accuracy:
@@ -162,10 +160,6 @@ Reproduce the held-out comparison and run refusal accuracy:
 ```
 *(Saves `data/eval_results.json`, `data/compare_results.json`, and `data/refusal_results.json`.)*
 
-## Demo Screenshot
-
-_TODO: add a screenshot of the live Streamlit UI showing a checked citation expanded and a refusal banner._
-
 ## Key Engineering Decisions & Indexed Repo Stats
 
 Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889a3b97aa6a` (`src/requests/`, **19 files → 287 unique chunks** after skipping 20 `@overload` stubs; **0** duplicate IDs and **0** line-range mismatches).
@@ -173,16 +167,10 @@ Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889
 - **AST chunking over character slicing (`app/parse.py`):** Preserves complete functions, decorated methods (`@property`, `@staticmethod`), docstrings, and exact 1-indexed line bounds while skipping `typing.overload` stubs.
 - **Metadata header first (`app/index.py`):** Prepends `file`, `kind`, `name`, and `docstring` before raw code so 512-token embedding/reranker limits never drop the identity of large classes (e.g., `HTTPAdapter` is 591 lines).
 - **Code-aware BM25 tokenization (`app/index.py`):** Keeps full identifiers alongside `snake_case` and `CamelCase` sub-tokens, stored as safe readable JSON (`data/bm25.json`) instead of `pickle`.
-- **Conservative static call graph (`app/callgraph.py`):** Resolved **186 unique edges** (`direct=110`, `self=71`, `ctor=22`, including same-file mixin lookup like `Session(SessionRedirectMixin)` and unique non-exception constructor links) while explicitly skipping **33** exception-class constructor calls (`exceptions.py`), **350** non-self attribute calls (including `Session.send` → `adapter.send`, where `adapter` comes from `get_adapter()`), **327** unknown/builtin calls, and **0** ambiguous matches. *(Manual precision check on 30 sampled edges: TBD.)*
+- **Conservative static call graph (`app/callgraph.py`):** Resolved **186 unique edges** (`direct=110`, `self=71`, `ctor=22`, including same-file mixin lookup like `Session(SessionRedirectMixin)` and unique non-exception constructor links) while explicitly skipping **33** exception-class constructor calls (`exceptions.py`), **350** non-self attribute calls (including `Session.send` → `adapter.send`, where `adapter` comes from `get_adapter()`), **327** unknown/builtin calls, and **0** ambiguous matches.
 - **Fair pool-size-controlled ablation (`app/retrieve.py`):** `hybrid_rerank` reranks 20 hybrid hits, `hybrid_calls_rerank` reranks those same 20 + up to 15 BM25-ranked 1-hop neighbors (≤35 total), and **`hybrid_rerank_35` controls for pool size** by reranking 35 pure hybrid hits with no call graph. *(Known caveat: in `hybrid_calls` without reranking, neighbors are pre-ranked by BM25 and then fused with BM25, double-counting BM25 signal.)*
 - **3-layer grounding defense (`app/answer.py`):** Pre-LLM weak-evidence probability gate (`0.0–1.0` sigmoid scale from `CrossEncoder`), strict `INSUFFICIENT_EVIDENCE` prompt, and regex citation span checker confirming every `[file:start-end]` lies inside a retrieved chunk (it checks provenance, not semantic entailment).
 
-## Interview Prep Checklist
+## License
 
-Be ready to explain without opening the code:
-1. Why chunk by function/method/class instead of character count?
-2. Why does BM25 help with code search alongside embeddings?
-3. How does Reciprocal Rank Fusion (`1 / (60 + rank)`) work?
-4. When is the static AST call map wrong or incomplete?
-5. Why use a Bi-Encoder + Cross-Encoder 2-stage funnel instead of reranking everything?
-6. Which questions still fail on your 35 held-out questions, and why?
+MIT — see [LICENSE](LICENSE).
