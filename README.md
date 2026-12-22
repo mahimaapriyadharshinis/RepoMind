@@ -1,5 +1,7 @@
 # RepoMind
 
+[![CI](https://github.com/mahimaapriyadharshinis/RepoMind/actions/workflows/ci.yml/badge.svg)](https://github.com/mahimaapriyadharshinis/RepoMind/actions/workflows/ci.yml)
+
 A plain-Python code question-answering (RAG) system over [`psf/requests`](https://github.com/psf/requests) with cited answers, citation line-range checking, and call-graph-aware retrieval evaluation.
 
 **Core experiment:** Does following 1-hop function calls retrieve more of the right code than hybrid search (BM25 + dense vectors + RRF) alone?
@@ -107,18 +109,15 @@ Terminal 2 (Streamlit UI):
 .venv\Scripts\python.exe -m app.answer "How does Requests decide whether to follow a redirect?" --mode hybrid_calls_rerank
 ```
 
-### 7. Run with Docker
+### 7. Run Both API and UI with Docker Compose
 
-Mount your pre-built `data/` directory and pass `.env` at runtime (neither is baked into the image). The default command starts the **FastAPI backend**; override it to launch the Streamlit UI from the same image:
+Make sure `.env` and your pre-built `data/` directory exist locally, then start both services with one command:
 
 ```bash
-docker build -t repomind .
-docker run --rm -p 8000:8000 --env-file .env -v "$(pwd)/data:/app/data" repomind
-
-# Optional: run Streamlit UI in a second container
-docker run --rm -p 8501:8501 -e REPOMIND_API_URL=http://host.docker.internal:8000 -v "$(pwd)/data:/app/data" repomind \
-  streamlit run ui/streamlit_app.py --server.address 0.0.0.0
+docker compose up --build
 ```
+- FastAPI backend: `http://localhost:8000/health`
+- Streamlit UI: `http://localhost:8501`
 
 ## Evaluation (Fill With Your Own 50 Questions)
 
@@ -129,8 +128,10 @@ To run the real experiment:
 2. Tag 15 as `"split": "tune"` and 35 as `"split": "held_out"`.
 3. Run:
    ```powershell
-   .venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out
+   .venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --compare hybrid_rerank_35 hybrid_calls_rerank
+   .venv\Scripts\python.exe -m eval.run_eval --questions eval/questions.json --split held_out --check-refusals
    ```
+   *(Saves `data/eval_results.json`, `data/compare_results.json`, and `data/refusal_results.json`.)*
 4. Replace `TBD` below with your real held-out output:
 
 | Mode | Recall@5 | Recall@8 | MRR | Avg ms |
@@ -140,6 +141,7 @@ To run the real experiment:
 | `hybrid` | TBD | TBD | TBD | TBD |
 | `hybrid_calls` | TBD | TBD | TBD | TBD |
 | `hybrid_rerank` | TBD | TBD | TBD | TBD |
+| `hybrid_rerank_35` *(pool-size control)* | TBD | TBD | TBD | TBD |
 | `hybrid_calls_rerank` | TBD | TBD | TBD | TBD |
 
 ## Demo Screenshot
@@ -153,8 +155,8 @@ Indexed target: `psf/requests` pinned at commit `76dfda3dbbe33933fa68700320ad889
 - **AST chunking over character slicing (`app/parse.py`):** Preserves complete functions, decorated methods (`@property`, `@staticmethod`), docstrings, and exact 1-indexed line bounds while skipping `typing.overload` stubs.
 - **Metadata header first (`app/index.py`):** Prepends `file`, `kind`, `name`, and `docstring` before raw code so 512-token embedding/reranker limits never drop the identity of large classes (e.g., `HTTPAdapter` is 591 lines).
 - **Code-aware BM25 tokenization (`app/index.py`):** Keeps full identifiers alongside `snake_case` and `CamelCase` sub-tokens, stored as safe readable JSON (`data/bm25.json`) instead of `pickle`.
-- **Conservative static call graph (`app/callgraph.py`):** Resolved **210 unique high-confidence edges** (`direct=110`, `self=71`, `ctor=55`, including same-file mixin lookup like `Session(SessionRedirectMixin)` and unique constructor-to-`__init__` links) while explicitly skipping **350** non-self attribute calls (e.g., `adapter.send` where `adapter` comes from `get_adapter()`), **327** unknown/builtin calls, and **0** ambiguous matches.
-- **Fair 2-stage Bi-Encoder + Cross-Encoder ablation (`app/retrieve.py`):** Both `hybrid_rerank` and `hybrid_calls_rerank` receive the exact same top-20 hybrid candidates; the call-aware variant adds up to 15 unique, BM25-ranked 1-hop neighbors of the top 5 seeds on top before `bge-reranker-base` selects the best 8. Without reranking, `hybrid_calls` fuses those neighbors as a third RRF list so they can enter the top 5.
+- **Conservative static call graph (`app/callgraph.py`):** Resolved **186 unique high-confidence edges** (`direct=110`, `self=71`, `ctor=22`, including same-file mixin lookup like `Session(SessionRedirectMixin)` and unique non-exception constructor links) while explicitly skipping **33** exception-class constructor calls (`exceptions.py`), **350** non-self attribute calls (e.g., `adapter.send` where `adapter` comes from `get_adapter()`), **327** unknown/builtin calls, and **0** ambiguous matches.
+- **Fair pool-size-controlled ablation (`app/retrieve.py`):** `hybrid_rerank` reranks 20 hybrid hits, `hybrid_calls_rerank` reranks those same 20 + up to 15 BM25-ranked 1-hop neighbors (≤35 total), and **`hybrid_rerank_35` controls for pool size** by reranking 35 pure hybrid hits with no call graph. *(Known caveat: in `hybrid_calls` without reranking, neighbors are pre-ranked by BM25 and then fused with BM25, double-counting BM25 signal.)*
 - **3-layer grounding defense (`app/answer.py`):** Pre-LLM weak-evidence probability gate (`0.0–1.0` sigmoid scale from `CrossEncoder`), strict `INSUFFICIENT_EVIDENCE` prompt, and regex citation span checker confirming every `[file:start-end]` lies inside a retrieved chunk (it checks provenance, not semantic entailment).
 
 ## Interview Prep Checklist

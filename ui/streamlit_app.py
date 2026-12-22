@@ -13,6 +13,7 @@ import streamlit as st
 API_URL = os.getenv("REPOMIND_API_URL", "http://127.0.0.1:8000").rstrip("/")
 DEFAULT_MODES = [
     "hybrid_calls_rerank",
+    "hybrid_rerank_35",
     "hybrid_rerank",
     "hybrid_calls",
     "hybrid",
