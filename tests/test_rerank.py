@@ -101,6 +101,23 @@ def test_hybrid_rerank_reorders_candidates(tmp_path: Path) -> None:
     assert hits[0].score == 10.0
 
 
+def test_hybrid_rerank_35_control_uses_expanded_hybrid_pool_without_callgraph(tmp_path: Path) -> None:
+    with _make_rerank_retriever(tmp_path) as retriever:
+        # Remove callgraph.json to prove hybrid_rerank_35 never depends on the call graph.
+        (tmp_path / "callgraph.json").unlink()
+        hits = retriever.retrieve(
+            "follow redirects",
+            mode="hybrid_rerank_35",
+            per_source_k=1,
+            max_extra=2,
+            top_k=3,
+        )
+
+    assert hits[0].chunk["id"] == "sessions.py::SessionRedirectMixin.resolve_redirects"
+    assert hits[0].mode == "hybrid_rerank_35"
+    assert all(h.source != "call_expand" for h in hits)
+
+
 def test_hybrid_calls_rerank_promotes_call_expand_neighbor(tmp_path: Path) -> None:
     with _make_rerank_retriever(tmp_path) as retriever:
         hits = retriever.retrieve(

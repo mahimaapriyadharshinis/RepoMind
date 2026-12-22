@@ -27,6 +27,7 @@ RetrievalMode = Literal[
     "hybrid",
     "hybrid_calls",
     "hybrid_rerank",
+    "hybrid_rerank_35",
     "hybrid_calls_rerank",
 ]
 VALID_MODES: tuple[RetrievalMode, ...] = (
@@ -35,6 +36,7 @@ VALID_MODES: tuple[RetrievalMode, ...] = (
     "hybrid",
     "hybrid_calls",
     "hybrid_rerank",
+    "hybrid_rerank_35",
     "hybrid_calls_rerank",
 )
 
@@ -358,6 +360,8 @@ class Retriever:
                 query, hybrid_hits, seed_k=seed_k, max_extra=max_extra
             )
             # Fuse 1-hop neighbors as a third ranked list so relevant neighbors can enter top 5.
+            # Note: neighbors are pre-ranked by BM25, so BM25 signal is counted twice here.
+            # Compare against hybrid_rerank_35 (no call graph) to isolate call-graph impact cleanly.
             call_only_ids = {item.chunk["id"] for item in neighbor_hits}
             seed_ids = {item.chunk["id"] for item in hybrid_hits[:seed_k]}
             fused = reciprocal_rank_fusion([bm25_hits, vector_hits, neighbor_hits], k=rrf_k)[:top_k]
@@ -384,6 +388,18 @@ class Retriever:
                 rrf_k=rrf_k,
             )
             return self.rerank(query, candidates, mode="hybrid_rerank", top_k=top_k)
+        if mode == "hybrid_rerank_35":
+            # Pool-size control: reranks up to per_source_k + max_extra (35) pure hybrid candidates
+            # with NO call graph, eliminating candidate-pool-size as a confound vs hybrid_calls_rerank.
+            pool_size = per_source_k + max_extra
+            candidates = self.retrieve(
+                query,
+                mode="hybrid",
+                top_k=pool_size,
+                per_source_k=pool_size,
+                rrf_k=rrf_k,
+            )
+            return self.rerank(query, candidates, mode="hybrid_rerank_35", top_k=top_k)
         if mode == "hybrid_calls_rerank":
             # Fair ablation: keep the exact same top per_source_k (20) hybrid candidates
             # that hybrid_rerank receives, and add up to max_extra (15) call neighbors on top.
