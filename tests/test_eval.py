@@ -157,6 +157,28 @@ def test_exact_sign_test_p_value() -> None:
     assert exact_sign_test_p_value(10, 0) < 0.01
 
 
+def test_evaluate_mode_exclude_classes_filters_class_chunks() -> None:
+    class ClassyRetriever:
+        def retrieve(
+            self,
+            query: str,
+            mode: str = "hybrid",
+            top_k: int = 8,
+            per_source_k: int = 20,
+        ) -> list[SearchResult]:
+            return [
+                SearchResult(chunk={"id": "c1", "kind": "class"}, score=1.0, rank=1, mode=mode),
+                SearchResult(chunk={"id": "fn1", "kind": "function"}, score=0.9, rank=2, mode=mode),
+            ][:top_k]
+
+    questions = [{"id": 1, "question": "q", "relevant": ["fn1"], "type": "single_function"}]
+    with_cls = evaluate_mode(ClassyRetriever(), questions, mode="bm25", exclude_classes=False)
+    no_cls = evaluate_mode(ClassyRetriever(), questions, mode="bm25", exclude_classes=True)
+
+    assert with_cls.mrr == pytest.approx(0.5)
+    assert no_cls.mrr == pytest.approx(1.0)
+
+
 def test_load_questions_filters_by_split(tmp_path: Path) -> None:
     data = [
         {"id": 1, "question": "t", "relevant": ["a"], "split": "tune"},

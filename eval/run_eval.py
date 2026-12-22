@@ -85,6 +85,7 @@ def evaluate_mode(
     mode: str,
     split: str = "all",
     top_k: int = 8,
+    exclude_classes: bool = False,
     cache: dict[tuple[str, Any], list[str]] | None = None,
 ) -> ModeMetrics:
     """Run one retrieval mode over questions and compute Recall@5, Recall@8, and MRR."""
@@ -111,7 +112,12 @@ def evaluate_mode(
 
     for q in answerable:
         start = time.perf_counter()
-        results = retriever.retrieve(q["question"], mode=mode, top_k=top_k)
+        if exclude_classes:
+            # Fetch extra candidates so filtering out class chunks still fills top_k.
+            raw = retriever.retrieve(q["question"], mode=mode, top_k=30, per_source_k=40)
+            results = [item for item in raw if item.chunk.get("kind") != "class"][:top_k]
+        else:
+            results = retriever.retrieve(q["question"], mode=mode, top_k=top_k)
         latency_ms_sum += (time.perf_counter() - start) * 1000.0
 
         retrieved_ids = [item.chunk["id"] for item in results]
@@ -297,6 +303,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--modes", nargs="+", default=list(VALID_MODES))
     parser.add_argument("--split", choices=["all", "tune", "held_out"], default="all")
+    parser.add_argument("--exclude-classes", action="store_true", help="Post-filter kind=='class' chunks (fetches top_k=30, per_source_k=40).")
     parser.add_argument("--check-refusals", action="store_true", help="Also run answer_question refusal accuracy (uses LLM).")
     parser.add_argument("--refusal-mode", default="hybrid_calls_rerank")
     parser.add_argument("--refusal-out", type=Path, default=Path("data/refusal_results.json"))
@@ -322,8 +329,15 @@ def main() -> None:
         rankings_cache: dict[tuple[str, Any], list[str]] = {}
         results: list[ModeMetrics] = []
         for mode in args.modes:
-            print(f"Evaluating {mode} ({args.split})...", flush=True)
-            m = evaluate_mode(retriever, questions, mode=mode, split=args.split, cache=rankings_cache)
+            print(f"Evaluating {mode} ({args.split}, exclude_classes={args.exclude_classes})...", flush=True)
+            m = evaluate_mode(
+                retriever,
+                questions,
+                mode=mode,
+                split=args.split,
+                exclude_classes=args.exclude_classes,
+                cache=rankings_cache,
+            )
             print(
                 f"  done: R@5={m.recall_at_5:.3f} R@8={m.recall_at_8:.3f} "
                 f"MRR={m.mrr:.3f} avg={m.avg_latency_ms:.1f}ms",
