@@ -6,10 +6,11 @@ A plain-Python code question-answering (RAG) system over [`psf/requests`](https:
 
 **Core experiment:** Does following 1-hop function calls retrieve more of the right code than hybrid search (BM25 + dense vectors + RRF) alone?
 
-**Key findings (`n=28` answerable held-out `psf/requests` questions, `49` gold chunks; `7` unanswerable excluded from recall — reproducible via `results/`):**
-- **Call expansion had no statistically significant Recall@5 gain** over a pool-size control (`+1/-0`, `p = 1.0000`) — `hybrid` top 20 already held **41/49 (83.7%)** of gold chunks, leaving only **2/49 (4.1%)** newly added by `call_expand`.
-- **Plain `hybrid` (`0.729` R@8, `39 ms`) beat `bge-reranker-base` (`0.673` R@8, `13.4 s`)** while running **~340× faster** on CPU; **10/49** gold chunks sit at `hybrid` ranks 9–20 (`77.6%` in top 15).
-- **Filtering out whole-class chunks (`0/50` gold labels are classes)** lifted `hybrid` R@5 from `0.601 → 0.676` (`+4/-0`, `p = 0.125`) but **dropped `hybrid` R@8 from `0.729 → 0.693`** (`+2/-3`, `p = 1.000`) — not statistically significant and not adopted as default (see benchmark-bias note below).
+**Key findings (`n=28` answerable held-out `psf/requests` questions, `49` gold chunks; `7` unanswerable — all JSON artifacts in `results/`):**
+- **Call expansion gave no statistically significant Recall@5 gain** over a pool-size control (`+1/-0`, `p = 1.0000`) — `hybrid` top 20 already held **41/49 (83.7%)** of gold chunks, leaving only **2/49 (4.1%)** newly added by `call_expand`.
+- **Plain `hybrid` (`0.729` R@8, `39 ms`) matched `bge-reranker-base` (`0.673` R@8, `13.4 s`) statistically** (`+1/-3`, `p = 0.6250` at R@8; `+2/-3`, `p = 1.0000` at R@5) while running **~340× faster** on CPU; **10/49** gold chunks sit at `hybrid` ranks 9–20 (`77.6%` in top 15).
+- **Refusal & citation provenance (`hybrid` + `gemini-2.5-flash`, `35` held-out):** refused **`7/7` unanswerable** questions (`5/28` false refusals on answerable questions; `0.857` accuracy) with **`83` checked citations, `0` flagged, and `0` missing** across all `23` non-refused answers.
+- **Filtering out whole-class chunks (`0/50` gold labels are classes)** shifted `hybrid` R@5 `0.601 → 0.676` (`+4/-0`, `p = 0.125`) and R@8 `0.729 → 0.693` (`+2/-3`, `p = 1.000`) — not statistically significant and not adopted as default.
 
 ## How It Works
 
@@ -155,7 +156,7 @@ docker compose up --build
 
 **Key honest takeaways (with 28 answerable questions, each question moves overall recall by ~3.6 pts; ~7.1 pts per type):**
 1. **Keyword vs meaning by question type (`n=14` each — suggestive, not conclusive):** BM25 edged Vector on `single_function` R@5 (`0.714` vs `0.643`, ~1 question), while Vector led on `multi_function` R@5 (`0.506` vs `0.357`).
-2. **A general English reranker hurt recall on Python code:** `BAAI/bge-reranker-base` dropped `hybrid` from `0.601 → 0.565` R@5 and `0.729 → 0.673` R@8 while running **~340× slower** on CPU (`13.4s` vs `39 ms`). Expanding its pool to 35 pure hybrid chunks (`hybrid_rerank_35`) degraded it further (`0.536` R@5 / `0.613` R@8). *Untested hypothesis:* MS MARCO web-passage training and 512-token truncation mismatch Python code.
+2. **A general English reranker gave no statistically significant recall gain and was ~340× slower (`results/hybrid_vs_rerank_compare.json`):** `BAAI/bge-reranker-base` shifted `hybrid` R@5 `0.601 → 0.565` (better on `2` `[27, 43]`, worse on `3` `[17, 29, 38]`, same on `23`, `p = 1.0000`) and R@8 `0.729 → 0.673` (better on `1` `[39]`, worse on `3` `[17, 22, 32]`, same on `24`, `p = 0.6250`) while jumping from `39 ms` to `13.4 s` on CPU. Plain `hybrid` is preferred for latency, not because reranking was proven harmful. *Untested hypothesis:* MS MARCO web-passage training and 512-token truncation mismatch Python code.
 3. **Why call expansion showed a null result (pool diagnostic across `n=28` answerable questions, `49` gold chunks — `results/held_out_diagnostics.json`):**
    - Already in `hybrid` top 8: **31/49 (63.3%)**
    - Already in `hybrid` top 12: **35/49 (71.4%)**
@@ -169,12 +170,25 @@ docker compose up --build
 **Whole-class chunk ablation (post-filtering `kind == "class"` using `top_k=30, per_source_k=40`, `n=28` answerable held-out questions):**
 Whole-class chunks occupied **48/224 (21.4%)** of `bm25`, **45/224 (20.1%)** of `vector`, **42/224 (18.8%)** of `hybrid`, and **36/224 (16.1%)** of `hybrid_calls` top-8 slots:
 
-| Mode | R@5 (Before → After) | R@5 Sign Test | R@8 (Before → After) | R@8 Sign Test | MRR (Before → After) |
+| Mode | R@5 (Before → After) | R@5 Sign Test | R@8 (Before → After) | R@8 Sign Test | MRR (Before → After, top 8) |
 |---|---:|---:|---:|---:|---:|
-| `bm25` | 0.536 → 0.548 | +1/-0 (`p=1.000`) | 0.601 → 0.601 | +0/-0 (`p=1.000`) | 0.327 → 0.376 |
-| `vector` | 0.574 → 0.622 | +2/-0 (`p=0.500`) | 0.670 → 0.732 | +3/-0 (`p=0.250`) | 0.584 → 0.635 |
-| `hybrid` | 0.601 → 0.676 | +4/-0 (`p=0.125`) | **0.729** → 0.693 | +2/-3 (`p=1.000`) | 0.514 → 0.573 |
-| `hybrid_calls` | 0.637 → 0.676 | +4/-1 (`p=0.375`) | 0.682 → 0.693 | +2/-1 (`p=1.000`) | 0.509 → 0.570 |
+| `bm25` | 0.536 → 0.548 | +1/-0 (`p=1.000`) | 0.601 → 0.601 | +0/-0 (`p=1.000`) | 0.327 → 0.364 |
+| `vector` | 0.574 → 0.622 | +2/-0 (`p=0.500`) | 0.670 → 0.732 | +3/-0 (`p=0.250`) | 0.584 → 0.627 |
+| `hybrid` | 0.601 → 0.676 | +4/-0 (`p=0.125`) | **0.729** → 0.693 | +2/-3 (`p=1.000`) | 0.514 → 0.566 |
+| `hybrid_calls` | 0.637 → 0.676 | +4/-1 (`p=0.375`) | 0.682 → 0.693 | +2/-1 (`p=1.000`) | 0.509 → 0.563 |
+
+**Answer-level refusal & citation-check results (`hybrid` mode + `gemini-2.5-flash`, `35` held-out — `results/held_out_refusals.json`):**
+
+| Metric | Value |
+|---|---:|
+| Overall refusal accuracy | **0.857** (`30/35`) |
+| Unanswerable correctly refused | **7/7** (`100%`) |
+| Answerable false refusals | **5/28** (`17.9%`) |
+| Checked citations (in retrieved chunks) | **83** |
+| Flagged citations (outside retrieved chunks) | **0** |
+| Non-refused answers missing citations | **0** |
+
+*Note: citation checking verifies file and line-range provenance against retrieved chunks, not semantic entailment; manual answer-correctness grading is separate.*
 
 *Benchmark-bias caveat: `0/50` labels in `eval/questions.json` are class chunks, so removing classes cannot hurt recall by construction here (and would hurt class-overview questions like "what does `HTTPAdapter` do?"). Because this ablation was inspected on `held_out` and no difference reached `p < 0.05`, class filtering is exposed as an opt-in flag (`--exclude-classes`) rather than enabled by default.*
 

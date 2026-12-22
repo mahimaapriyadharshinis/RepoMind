@@ -109,7 +109,9 @@ def run_diagnostics(
                 top_k=filter_fetch_k,
                 per_source_k=filter_per_source_k,
             )
-            no_class_ids = [item.chunk["id"] for item in raw if item.chunk.get("kind") != "class"]
+            no_class_ids = [
+                item.chunk["id"] for item in raw if item.chunk.get("kind") != "class"
+            ][:8]
 
             b5, a5 = recall_at_k(base_ids, gold, 5), recall_at_k(no_class_ids, gold, 5)
             b8, a8 = recall_at_k(base_ids, gold, 8), recall_at_k(no_class_ids, gold, 8)

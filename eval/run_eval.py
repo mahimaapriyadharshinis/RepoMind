@@ -30,7 +30,7 @@ class ModeMetrics:
 
 @dataclass(frozen=True)
 class RefusalMetrics:
-    """Refusal accuracy summary across answerable and unanswerable questions."""
+    """Refusal and citation-check summary across answerable and unanswerable questions."""
 
     mode: str
     split: str
@@ -39,6 +39,10 @@ class RefusalMetrics:
     answerable_total: int
     answerable_false_refusals: int
     overall_accuracy: float
+    checked_citations_total: int = 0
+    flagged_citations_total: int = 0
+    answers_with_flagged_citations: int = 0
+    answers_missing_citations: int = 0
 
 
 def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int) -> float:
@@ -174,6 +178,10 @@ def evaluate_refusals(
     unans_refused = 0
     ans_total = 0
     ans_false_refusal = 0
+    checked_total = 0
+    flagged_total = 0
+    answers_with_flagged = 0
+    answers_missing = 0
 
     for q in questions:
         result = answer_question(
@@ -192,6 +200,13 @@ def evaluate_refusals(
             ans_total += 1
             if result.refused:
                 ans_false_refusal += 1
+            else:
+                checked_total += len(result.valid_citations)
+                flagged_total += len(result.invalid_citations)
+                if result.invalid_citations:
+                    answers_with_flagged += 1
+                elif not result.valid_citations:
+                    answers_missing += 1
 
     total = unans_total + ans_total
     correct = unans_refused + (ans_total - ans_false_refusal)
@@ -203,6 +218,10 @@ def evaluate_refusals(
         answerable_total=ans_total,
         answerable_false_refusals=ans_false_refusal,
         overall_accuracy=(correct / total) if total else 0.0,
+        checked_citations_total=checked_total,
+        flagged_citations_total=flagged_total,
+        answers_with_flagged_citations=answers_with_flagged,
+        answers_missing_citations=answers_missing,
     )
 
 
@@ -392,7 +411,9 @@ def main() -> None:
             f"Refusal accuracy ({refusal.mode}, split={refusal.split}): "
             f"{refusal.overall_accuracy:.3f} "
             f"(unanswerable refused {refusal.unanswerable_refused}/{refusal.unanswerable_total}, "
-            f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total}) "
+            f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total}; "
+            f"checked_cites={refusal.checked_citations_total}, flagged_cites={refusal.flagged_citations_total}, "
+            f"answers_flagged={refusal.answers_with_flagged_citations}, answers_missing_cites={refusal.answers_missing_citations}) "
             f"(saved to {args.refusal_out})"
         )
 

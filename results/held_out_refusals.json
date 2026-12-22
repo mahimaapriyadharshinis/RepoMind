@@ -1,0 +1,13 @@
+{
+  "mode": "hybrid",
+  "split": "held_out",
+  "unanswerable_total": 7,
+  "unanswerable_refused": 7,
+  "answerable_total": 28,
+  "answerable_false_refusals": 5,
+  "overall_accuracy": 0.8571428571428571,
+  "checked_citations_total": 83,
+  "flagged_citations_total": 0,
+  "answers_with_flagged_citations": 0,
+  "answers_missing_citations": 0
+}

@@ -41,7 +41,7 @@
       "after_no_class": {
         "recall_at_5": 0.5476190476190477,
         "recall_at_8": 0.6011904761904762,
-        "mrr": 0.37591036414565826
+        "mrr": 0.3642857142857143
       },
       "recall_at_5_sign_test": {
         "better": 1,
@@ -65,7 +65,7 @@
       "after_no_class": {
         "recall_at_5": 0.6220238095238094,
         "recall_at_8": 0.732142857142857,
-        "mrr": 0.6346768707482993
+        "mrr": 0.6271258503401361
       },
       "recall_at_5_sign_test": {
         "better": 2,
@@ -89,7 +89,7 @@
       "after_no_class": {
         "recall_at_5": 0.675595238095238,
         "recall_at_8": 0.6934523809523808,
-        "mrr": 0.5730349511599513
+        "mrr": 0.5660714285714286
       },
       "recall_at_5_sign_test": {
         "better": 4,
@@ -113,7 +113,7 @@
       "after_no_class": {
         "recall_at_5": 0.675595238095238,
         "recall_at_8": 0.6934523809523808,
-        "mrr": 0.569860347985348
+        "mrr": 0.5630952380952381
       },
       "recall_at_5_sign_test": {
         "better": 4,

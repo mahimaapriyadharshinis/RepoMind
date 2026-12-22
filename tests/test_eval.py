@@ -116,6 +116,10 @@ def test_evaluate_refusals_counts_hits_and_false_refusals() -> None:
     assert metrics.answerable_total == 1
     assert metrics.answerable_false_refusals == 0
     assert metrics.overall_accuracy == pytest.approx(1.0)
+    assert metrics.checked_citations_total == 1
+    assert metrics.flagged_citations_total == 0
+    assert metrics.answers_with_flagged_citations == 0
+    assert metrics.answers_missing_citations == 0
 
 
 def test_compare_modes_reports_better_worse_same() -> None:
