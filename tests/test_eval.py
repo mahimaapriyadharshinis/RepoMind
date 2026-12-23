@@ -120,6 +120,7 @@ def test_evaluate_refusals_counts_hits_and_false_refusals() -> None:
     assert metrics.flagged_citations_total == 0
     assert metrics.answers_with_flagged_citations == 0
     assert metrics.answers_missing_citations == 0
+    assert metrics.no_valid_citations_refusals == 0
     assert metrics.per_question is not None
     assert len(metrics.per_question) == 2
     assert metrics.per_question[0]["gold_in_top_k"] == 1

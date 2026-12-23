@@ -4,11 +4,12 @@
 
 A plain-Python code question-answering (RAG) system over [`psf/requests`](https://github.com/psf/requests) with cited answers, line-range citation checking, and call-graph-aware retrieval evaluation. No LangChain, LangGraph, agents, or Neo4j.
 
-## Summary of Results (`n=28` answerable held-out, `7` easy unanswerable)
+## Summary of Results (`n=28` answerable held-out, `7` easy unanswerable; AI-drafted labels)
+- **Label caveat:** The 50 evaluation questions in `eval/questions.json` were drafted with AI assistance from the parsed chunk list and still await full human verification.
 - **Retrieval:** Plain `hybrid` (BM25 + BGE-small + RRF) reached **`0.729` Recall@8 in `39 ms`** vs `0.601` for `bm25` and `0.670` for `vector`.
 - **Call expansion:** No statistically significant Recall@5 gain over a pool-size control (`+1/-0`, `p = 1.000`) — `hybrid` top 20 already contained **41/49 (83.7%)** of gold chunks.
 - **Reranker:** `bge-reranker-base` showed no statistically significant recall difference (`+1/-3`, `p = 0.625` at R@8) while running **~340× slower** on CPU (`13.4 s` vs `39 ms`).
-- **Safety & stability:** Answers with **zero valid citations** are refused (`no_valid_citations`). Citation checking verifies line-range provenance, not semantic entailment, and LLM outputs vary slightly across runs even at `temperature=0.0`.
+- **Safety & stability:** Across 3 `hybrid` runs (`temperature=0.0`), refusal accuracy was `0.829–0.857` (`7/7` easy unanswerable, `5–6/28` answerable refusals); `no_valid_citations` fired **`0–1` times** per run (catching `Q26` on Run 1), while `hybrid_calls` rescued `Q21` end-to-end (`6/28` overall refusals). Citation checking verifies line-range provenance, **not** whether the cited chunk supports the claim.
 - **Full tables, sign tests, pool diagnostics, and 3 failure case studies:** see **[docs/RESULTS.md](docs/RESULTS.md)** (raw JSON in `results/`).
 
 ## How It Works

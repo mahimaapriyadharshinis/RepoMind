@@ -43,6 +43,7 @@ class RefusalMetrics:
     flagged_citations_total: int = 0
     answers_with_flagged_citations: int = 0
     answers_missing_citations: int = 0
+    no_valid_citations_refusals: int = 0
     per_question: list[dict[str, Any]] | None = None
 
 
@@ -183,6 +184,7 @@ def evaluate_refusals(
     flagged_total = 0
     answers_with_flagged = 0
     answers_missing = 0
+    no_valid_refusals = 0
     per_question: list[dict[str, Any]] = []
 
     for q in questions:
@@ -196,6 +198,8 @@ def evaluate_refusals(
         gold_ids: list[str] = q.get("relevant", [])
         retrieved_ids = {item.chunk["id"] for item in result.retrieved}
         missing_gold = [cid for cid in gold_ids if cid not in retrieved_ids]
+        if result.refused and result.refusal_reason == "no_valid_citations":
+            no_valid_refusals += 1
         is_unanswerable = not gold_ids
         if is_unanswerable:
             unans_total += 1
@@ -244,6 +248,7 @@ def evaluate_refusals(
         flagged_citations_total=flagged_total,
         answers_with_flagged_citations=answers_with_flagged,
         answers_missing_citations=answers_missing,
+        no_valid_citations_refusals=no_valid_refusals,
         per_question=per_question,
     )
 
@@ -436,7 +441,8 @@ def main() -> None:
             f"(unanswerable refused {refusal.unanswerable_refused}/{refusal.unanswerable_total}, "
             f"answerable false refusals {refusal.answerable_false_refusals}/{refusal.answerable_total}; "
             f"checked_cites={refusal.checked_citations_total}, flagged_cites={refusal.flagged_citations_total}, "
-            f"answers_flagged={refusal.answers_with_flagged_citations}, answers_missing_cites={refusal.answers_missing_citations}) "
+            f"answers_flagged={refusal.answers_with_flagged_citations}, answers_missing_cites={refusal.answers_missing_citations}, "
+            f"no_valid_citations_fired={refusal.no_valid_citations_refusals}) "
             f"(saved to {args.refusal_out})"
         )
 
