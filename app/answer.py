@@ -167,7 +167,13 @@ def call_llm(
         ],
     }
     for attempt in range(max_retries + 1):
-        response = httpx.post(url, headers=headers, json=payload, timeout=timeout_s)
+        try:
+            response = httpx.post(url, headers=headers, json=payload, timeout=timeout_s)
+        except httpx.TransportError:
+            if attempt < max_retries:
+                time.sleep(retry_delay_s * (2**attempt))
+                continue
+            raise
         if response.status_code in (429, 500, 502, 503, 504) and attempt < max_retries:
             wait_s = retry_delay_s * (2**attempt)
             time.sleep(wait_s)
@@ -253,11 +259,22 @@ def answer_question(
         )
 
     check = verify_citations(raw_answer, results)
-    reason = ""
-    if check.invalid_citations:
-        reason = "invalid_citations"
-    elif not check.valid_citations:
-        reason = "missing_citations"
+    if not check.valid_citations:
+        # Refuse answers with zero citations or only out-of-range/hallucinated citations (e.g. Q26).
+        return AnswerResult(
+            question=question,
+            answer="I cannot verify this answer against the retrieved code, so I am refusing to respond.",
+            refused=True,
+            refusal_reason="no_valid_citations",
+            valid_citations=[],
+            invalid_citations=check.invalid_citations,
+            retrieved=results,
+            mode=mode,
+            model=active_model,
+            latency_ms=elapsed,
+        )
+
+    reason = "invalid_citations" if check.invalid_citations else ""
 
     return AnswerResult(
         question=question,

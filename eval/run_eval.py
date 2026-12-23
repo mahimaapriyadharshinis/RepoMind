@@ -205,6 +205,9 @@ def evaluate_refusals(
             ans_total += 1
             if result.refused:
                 ans_false_refusal += 1
+                flagged_total += len(result.invalid_citations)
+                if result.invalid_citations:
+                    answers_with_flagged += 1
             else:
                 checked_total += len(result.valid_citations)
                 flagged_total += len(result.invalid_citations)

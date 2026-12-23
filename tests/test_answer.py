@@ -101,17 +101,31 @@ def test_answer_question_handles_llm_refusal_token() -> None:
     assert result.refusal_reason == "llm_insufficient_evidence"
 
 
-def test_answer_question_flags_missing_citations() -> None:
+def test_answer_question_refuses_when_no_valid_citations() -> None:
     retriever = FakeRetriever(_sample_results(score=0.8))
+    # Case 1: zero citations at all
     result = answer_question(
         "Where are redirects followed?",
         retriever=retriever,
         mode="hybrid_calls_rerank",
         llm_fn=lambda _s, _u: "Redirects are handled in the session class.",
     )
-    assert result.refused is False
-    assert result.refusal_reason == "missing_citations"
+    assert result.refused is True
+    assert result.refusal_reason == "no_valid_citations"
     assert result.valid_citations == []
+    assert result.invalid_citations == []
+
+    # Case 2: only invalid/out-of-range citations (mirrors Q26)
+    result2 = answer_question(
+        "Where are redirects followed?",
+        retriever=retriever,
+        mode="hybrid_calls_rerank",
+        llm_fn=lambda _s, _u: "See [models.py:1-5] and [sessions.py:100-150].",
+    )
+    assert result2.refused is True
+    assert result2.refusal_reason == "no_valid_citations"
+    assert result2.valid_citations == []
+    assert result2.invalid_citations == ["models.py:1-5", "sessions.py:100-150"]
 
 
 def test_answer_question_accepts_grounded_cited_answer() -> None:
