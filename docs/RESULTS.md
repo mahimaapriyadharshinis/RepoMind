@@ -94,34 +94,34 @@ Whole-class chunks occupied `48/224` (`21.4%`) of `bm25`, `45/224` (`20.1%`) of 
 
 ---
 
-## 5. Refusal & Citation-Check Results (Including 3-Run Stability)
+## 5. Refusal & Citation-Check Results (All 6 Runs Archived in `results/runs/`)
 
-*Before the `no_valid_citations` refusal rule (`results/held_out_refusals.json`):*
-- Two runs at `temperature=0.0` showed real LLM variance: Run 1 had `83` checked / `0` flagged citations; Run 2 had `75` checked / `3` flagged (`Q26`: `2`, `Q28`: `1`), with `7/7` easy unanswerable refusals and `5/28` answerable refusals (`3` full retrieval misses `Q21`/`Q30`/`Q40`, `1` partial miss `Q43`, `1` true LLM refusal `Q22`).
-- `Q26` (`0/1` gold retrieved, `0` valid citations, `2` invalid citations) was **not** refused before adding the `no_valid_citations` rule.
+*Earlier pre-rule runs (`results/held_out_refusals.json`):* Run 1 had `83` checked / `0` flagged citations; Run 2 had `75` checked / `3` flagged (`Q26`: `2`, `Q28`: `1`), with `7/7` easy unanswerable refusals and `5/28` answerable refusals (`3` full retrieval misses `Q21`/`Q30`/`Q40`, `1` partial miss `Q43`, `1` true LLM refusal `Q22`). `Q26` (`0/1` gold retrieved, `0` valid citations, `2` invalid) was **not** refused before adding `no_valid_citations`.
 
-*After adding the `no_valid_citations` refusal rule (`results/held_out_refusals_3x.json`, 3 full runs with `per_question` saved for every run, `hybrid` + `gemini-2.5-flash`, `temperature=0.0`):*
+*After adding the `no_valid_citations` rule — **all 6 completed `hybrid` runs preserved** (`results/runs/hybrid_3x_batch1_b07253b.json` + `results/runs/hybrid_3x_batch2_3e8cba0.json`, `gemini-2.5-flash`, `temperature=0.0`):*
 
-| Metric | Run 1 | Run 2 | Run 3 | Range (min–max) |
-|---|---:|---:|---:|---:|
-| Overall refusal accuracy | 0.829 | 0.857 | 0.857 | **0.829–0.857** |
-| Unanswerable refused *(easy absent features)* | 7/7 | 7/7 | 7/7 | **7/7** |
-| Answerable refusals | 6/28 | 5/28 | 5/28 | **5–6 / 28** |
-| `no_valid_citations` rule fired | **1** (`Q26`) | 0 | 0 | **0–1** |
-| Checked citations (in retrieved chunks) | 83 | 73 | 72 | **72–83** |
-| Flagged citations (outside retrieved chunks) | 2 | 0 | 0 | **0–2** |
-| Answers with flagged citations | 1 | 0 | 0 | **0–1** |
+| Metric | B1-R1 | B1-R2 | B1-R3 | B2-R1 | B2-R2 | B2-R3 | **Range (6 runs)** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Overall refusal accuracy | 0.857 | 0.829 | 0.857 | 0.829 | 0.857 | 0.857 | **0.829–0.857** |
+| Unanswerable refused *(easy)* | 7/7 | 7/7 | 7/7 | 7/7 | 7/7 | 7/7 | **7/7** |
+| Answerable refusals | 5/28 | 6/28 | 5/28 | 6/28 | 5/28 | 5/28 | **5–6 / 28** |
+| Checked citations | 75 | 76 | 80 | 83 | 73 | 72 | **72–83** |
+| Flagged citations | 1 | 3 | 1 | 2 | 0 | 0 | **0–3** |
+| Answers w/ flagged citations | 1 | 2 | 1 | 1 | 0 | 0 | **0–2** |
 
-- **Questions that flipped across the 3 `hybrid` runs:** **only `Q26`** (`0/1` gold chunk retrieved):
-  - Run 1: `refused=True`, `reason=no_valid_citations`, `flagged=2` — the new rule caught and blocked it.
-  - Runs 2 & 3: `refused=False`, `flagged=0` — Gemini cited a *different* retrieved chunk (`0/1` gold retrieved), illustrating that a citation-span gate catches zero/invalid citations, **not** citing a real-but-wrong retrieved chunk.
+- **Refusal vs answer variance (Batch 2 full `per_question` logs):**
+  - Only **`Q26`** flipped its **refused / not-refused** decision (`B2-R1`: refused by `no_valid_citations`, `2` flagged; `B2-R2`/`B2-R3`: answered with `0/1` gold chunk and a citation to a *different* retrieved chunk, passing the span check).
+  - **Checked citation counts varied on `16/35` questions** (`[16, 17, 18, 20, 23, 24, 26, 28, 31, 32, 33, 34, 35, 37, 38, 42]`, e.g., `Q42`: `5, 1, 2`), showing answer text itself shifts across runs even at `temperature=0.0`.
+  - In Batch 2, `no_valid_citations` fired `1` time (`B2-R1`, `Q26`) and `0` times in `B2-R2`/`B2-R3`. *(Batch 1 did not save `per_question` logs.)*
 
-*Comparison in `hybrid_calls` mode (`results/held_out_refusals_hybrid_calls.json`, 1 run):*
-- Overall accuracy: **`0.829`** (`7/7` unanswerable refused, `6/28` answerable refusals, `no_valid_citations` fired **`1`** time on `Q36`, `77` checked citations, `0` flagged).
-- **`Q21` was rescued end-to-end:** `gold_in_top_k` moved `0/1 → 1/1` (`HTTPAdapter.proxy_manager_for`), `refused` flipped `True → False`, with `3` checked citations and `0` flagged.
-- **Net tradeoff:** `Q22` (`0/1`) and `Q27` (`0/1`) missed top 8 under `hybrid_calls` (refused as `llm_insufficient_evidence`), and `Q36` (`2/2` gold retrieved, `0` inline citations) triggered `no_valid_citations`.
+*Single-run `hybrid_calls` comparison (`results/runs/hybrid_calls_1x_3e8cba0.json`) — **no net gain**:*
+- Overall accuracy: **`0.829`** (`7/7` unanswerable refused, `6/28` answerable refusals vs `5–6/28` for `hybrid`, `no_valid_citations` fired `1` time on `Q36`, `77` checked citations, `0` flagged).
+- Rescued **`Q21`** (`0/1 → 1/1` gold retrieved, `refused: True → False`, `3` checked citations), **but** lost **`Q22`** (`0/1`) and **`Q27`** (`0/1`) from top 8, and refused **`Q36`** (`2/2` gold retrieved, prompt-compliance failure: `0` inline citations).
 
-*Caveats:* the `7` unanswerable questions test clearly absent features (e.g., WebSockets, GraphQL), so `7/7` is weak evidence of hard-refusal robustness. Citation checking verifies file/line-range provenance against retrieved chunks, not semantic entailment; manual answer-correctness grading is separate.
+*Important methodological caveats:*
+- **`no_valid_citations` was designed after observing `Q26` on `held_out`**, so refusal metrics on this same set are no longer strictly blind and need a fresh held-out set for an unbiased test.
+- The `7` unanswerable questions test clearly absent features (e.g., WebSockets, GraphQL), so `7/7` is weak evidence of hard-refusal robustness.
+- Citation checking verifies file/line-range provenance against retrieved chunks, **not** semantic entailment; manual answer-correctness grading is separate.
 
 ---
 

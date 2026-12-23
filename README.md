@@ -9,7 +9,7 @@ A plain-Python code question-answering (RAG) system over [`psf/requests`](https:
 - **Retrieval:** Plain `hybrid` (BM25 + BGE-small + RRF) reached **`0.729` Recall@8 in `39 ms`** vs `0.601` for `bm25` and `0.670` for `vector`.
 - **Call expansion:** No statistically significant Recall@5 gain over a pool-size control (`+1/-0`, `p = 1.000`) — `hybrid` top 20 already contained **41/49 (83.7%)** of gold chunks.
 - **Reranker:** `bge-reranker-base` showed no statistically significant recall difference (`+1/-3`, `p = 0.625` at R@8) while running **~340× slower** on CPU (`13.4 s` vs `39 ms`).
-- **Safety & stability:** Across 3 `hybrid` runs (`temperature=0.0`), refusal accuracy was `0.829–0.857` (`7/7` easy unanswerable, `5–6/28` answerable refusals); `no_valid_citations` fired **`0–1` times** per run (catching `Q26` on Run 1), while `hybrid_calls` rescued `Q21` end-to-end (`6/28` overall refusals). Citation checking verifies line-range provenance, **not** whether the cited chunk supports the claim.
+- **Safety & stability (6 `hybrid` runs archived in `results/runs/`, `temperature=0.0`):** refusal accuracy `0.829–0.857` (`7/7` easy unanswerable, `5–6/28` answerable refusals), checked citations `72–83`, flagged `0–3`. Only `Q26` flipped its refusal decision in Batch 2, though citation counts changed on **`16/35`** questions (`Q42`: `5, 1, 2`). Single-run `hybrid_calls` showed **no net gain** (`6/28` refusals: rescued `Q21`, lost `Q22`/`Q27`, refused `Q36` for missing inline citations). Citation checking verifies line-range provenance, **not** whether the cited chunk supports the claim.
 - **Full tables, sign tests, pool diagnostics, and 3 failure case studies:** see **[docs/RESULTS.md](docs/RESULTS.md)** (raw JSON in `results/`).
 
 ## How It Works
