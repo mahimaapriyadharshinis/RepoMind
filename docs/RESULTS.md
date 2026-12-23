@@ -10,7 +10,20 @@ Detailed evaluation tables, diagnostics, failure case studies, and caveats backi
 
 ---
 
-## 1. Retrieval Comparison (`n=28` answerable held-out — `results/held_out_eval.json`)
+## 1. Retrieval Comparison (`n=28` answerable held-out)
+
+**Post-`Q26`/`Q40`-fix fast modes (`results/held_out_fast_post_fix.json`):**
+
+| Mode | Recall@5 | Recall@8 | MRR | Avg ms (CPU) |
+|---|---:|---:|---:|---:|
+| `bm25` | 0.542 | 0.589 | 0.327 | 2.4 |
+| `vector` | 0.574 | 0.676 | **0.584** | 33.8 |
+| `hybrid` | 0.601 | **0.729** | 0.514 | 39.3 |
+| `hybrid_calls` *(double-counts BM25)* | **0.655** | 0.699 | 0.526 | 39.5 |
+
+*Post-fix pool coverage (`results/held_out_diagnostics_post_fix.json`, `49` gold chunks):* `31/49` (`63.3%`) in top 8, `35/49` (`71.4%`) in top 12, `38/49` (`77.6%`) in top 15, `41/49` (`83.7%`) in top 20, `44/49` (`89.8%`) in top 35, **`3/49` (`6.1%`)** newly added by `call_expand`, `5/49` (`10.2%`) missing.
+
+**Archived pre-`Q26`/`Q40`-fix full 7-mode run (`results/held_out_eval.json`):**
 
 | Mode | Recall@5 | Recall@8 | MRR | Avg ms (CPU) |
 |---|---:|---:|---:|---:|

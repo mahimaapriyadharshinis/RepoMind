@@ -1,0 +1,98 @@
+[
+  {
+    "mode": "bm25",
+    "split": "held_out",
+    "answerable_count": 28,
+    "unanswerable_count": 7,
+    "recall_at_5": 0.5416666666666666,
+    "recall_at_8": 0.5892857142857143,
+    "mrr": 0.3268707482993198,
+    "avg_latency_ms": 2.4046250036917627,
+    "by_type": {
+      "multi_function": {
+        "count": 15.0,
+        "recall_at_5": 0.34444444444444444,
+        "recall_at_8": 0.43333333333333335,
+        "mrr": 0.32460317460317456
+      },
+      "single_function": {
+        "count": 13.0,
+        "recall_at_5": 0.7692307692307693,
+        "recall_at_8": 0.7692307692307693,
+        "mrr": 0.3294871794871795
+      }
+    }
+  },
+  {
+    "mode": "vector",
+    "split": "held_out",
+    "answerable_count": 28,
+    "unanswerable_count": 7,
+    "recall_at_5": 0.5744047619047619,
+    "recall_at_8": 0.675595238095238,
+    "mrr": 0.5836734693877551,
+    "avg_latency_ms": 33.81259999046701,
+    "by_type": {
+      "multi_function": {
+        "count": 15.0,
+        "recall_at_5": 0.4722222222222222,
+        "recall_at_8": 0.6611111111111111,
+        "mrr": 0.6006349206349206
+      },
+      "single_function": {
+        "count": 13.0,
+        "recall_at_5": 0.6923076923076923,
+        "recall_at_8": 0.6923076923076923,
+        "mrr": 0.5641025641025641
+      }
+    }
+  },
+  {
+    "mode": "hybrid",
+    "split": "held_out",
+    "answerable_count": 28,
+    "unanswerable_count": 7,
+    "recall_at_5": 0.6011904761904763,
+    "recall_at_8": 0.7291666666666667,
+    "mrr": 0.514030612244898,
+    "avg_latency_ms": 39.311410711629186,
+    "by_type": {
+      "multi_function": {
+        "count": 15.0,
+        "recall_at_5": 0.45555555555555555,
+        "recall_at_8": 0.5611111111111111,
+        "mrr": 0.41944444444444445
+      },
+      "single_function": {
+        "count": 13.0,
+        "recall_at_5": 0.7692307692307693,
+        "recall_at_8": 0.9230769230769231,
+        "mrr": 0.6231684981684982
+      }
+    }
+  },
+  {
+    "mode": "hybrid_calls",
+    "split": "held_out",
+    "answerable_count": 28,
+    "unanswerable_count": 7,
+    "recall_at_5": 0.6547619047619048,
+    "recall_at_8": 0.6994047619047619,
+    "mrr": 0.5264880952380954,
+    "avg_latency_ms": 39.48666429537947,
+    "by_type": {
+      "multi_function": {
+        "count": 15.0,
+        "recall_at_5": 0.4888888888888889,
+        "recall_at_8": 0.5722222222222223,
+        "mrr": 0.4494444444444444
+      },
+      "single_function": {
+        "count": 13.0,
+        "recall_at_5": 0.8461538461538461,
+        "recall_at_8": 0.8461538461538461,
+        "mrr": 0.6153846153846154
+      }
+    }
+  }
+]
