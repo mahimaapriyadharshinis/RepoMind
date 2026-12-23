@@ -118,10 +118,14 @@ Whole-class chunks occupied `48/224` (`21.4%`) of `bm25`, `45/224` (`20.1%`) of 
 - Overall accuracy: **`0.829`** (`7/7` unanswerable refused, `6/28` answerable refusals vs `5–6/28` for `hybrid`, `no_valid_citations` fired `1` time on `Q36`, `77` checked citations, `0` flagged).
 - Rescued **`Q21`** (`0/1 → 1/1` gold retrieved, `refused: True → False`, `3` checked citations), **but** lost **`Q22`** (`0/1`) and **`Q27`** (`0/1`) from top 8, and refused **`Q36`** (`2/2` gold retrieved, prompt-compliance failure: `0` inline citations).
 
+- **Q26 resolved with full answer text (`results/runs/hybrid_for_grading.json`):** after fixing `Q26` (`multi_function`: `HTTPAdapter.__init__` + `init_poolmanager`, logged in [eval/LABEL_CHANGES.md](../eval/LABEL_CHANGES.md)), `hybrid` got `0/2` gold chunks, Gemini tried to cite `adapters.py:18-19` and `adapters.py:53-59` (unindexed module-level lines), and `no_valid_citations` refused it (`rule_fired=1`).
+- **Hard near-miss unanswerable stress test (`eval/hard_unanswerables.json`, `results/runs/hard_unanswerables_hybrid.json`):** **`8/8` refused** (`llm_insufficient_evidence`, `29.7s`), covering `resume_incomplete`, `hashlib`, `<meta`, `"persist"`, AWS SigV4, proxy rotation, HTTP pipelining, and Brotli decoding.
+- **Manual answer grading:** all `22` non-refused answers from `results/runs/hybrid_for_grading.json` are formatted in [eval/GRADING_SHEET.md](../eval/GRADING_SHEET.md) for human grading (Supported / Partly / Wrong).
+
 *Important methodological caveats:*
 - **`no_valid_citations` was designed after observing `Q26` on `held_out`**, so refusal metrics on this same set are no longer strictly blind and need a fresh held-out set for an unbiased test.
-- The `7` unanswerable questions test clearly absent features (e.g., WebSockets, GraphQL), so `7/7` is weak evidence of hard-refusal robustness.
-- Citation checking verifies file/line-range provenance against retrieved chunks, **not** semantic entailment; manual answer-correctness grading is separate.
+- Combined with `8/8` hard near-misses, `n=15` total unanswerable questions is still modest (and single-run for the hard set).
+- Citation checking verifies file/line-range provenance against retrieved chunks, **not** semantic entailment; manual answer-correctness grading is tracked in `eval/GRADING_SHEET.md`.
 
 ---
 

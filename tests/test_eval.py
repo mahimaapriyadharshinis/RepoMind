@@ -124,6 +124,8 @@ def test_evaluate_refusals_counts_hits_and_false_refusals() -> None:
     assert metrics.per_question is not None
     assert len(metrics.per_question) == 2
     assert metrics.per_question[0]["gold_in_top_k"] == 1
+    assert metrics.per_question[0]["valid_citations"] == ["a.py:1-2"]
+    assert "Answer [a.py:1-2]" in metrics.per_question[0]["answer"]
     assert metrics.per_question[1]["refused"] is True
 
 

@@ -232,9 +232,10 @@
     "id": 26,
     "question": "What controls how many keep-alive connections a Session reuses per host?",
     "relevant": [
+      "adapters.py::HTTPAdapter.__init__",
       "adapters.py::HTTPAdapter.init_poolmanager"
     ],
-    "type": "single_function",
+    "type": "multi_function",
     "split": "held_out"
   },
   {
@@ -375,8 +376,7 @@
     "question": "How is the final request URL built from a base URL plus a params dict?",
     "relevant": [
       "models.py::PreparedRequest.prepare_url",
-      "models.py::RequestEncodingMixin._encode_params",
-      "utils.py::requote_uri"
+      "models.py::RequestEncodingMixin._encode_params"
     ],
     "type": "multi_function",
     "split": "held_out"

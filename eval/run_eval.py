@@ -224,6 +224,7 @@ def evaluate_refusals(
             {
                 "id": q["id"],
                 "type": q.get("type", "unknown"),
+                "question": q["question"],
                 "refused": result.refused,
                 "refusal_reason": result.refusal_reason,
                 "gold_count": len(gold_ids),
@@ -231,6 +232,9 @@ def evaluate_refusals(
                 "missing_gold": missing_gold,
                 "checked_citations": len(result.valid_citations),
                 "flagged_citations": len(result.invalid_citations),
+                "valid_citations": result.valid_citations,
+                "invalid_citations": result.invalid_citations,
+                "answer": result.answer,
             }
         )
 

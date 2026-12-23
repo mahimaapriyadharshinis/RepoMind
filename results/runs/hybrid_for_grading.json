@@ -1,0 +1,676 @@
+{
+  "mode": "hybrid",
+  "split": "held_out",
+  "unanswerable_total": 7,
+  "unanswerable_refused": 7,
+  "answerable_total": 28,
+  "answerable_false_refusals": 6,
+  "overall_accuracy": 0.8285714285714286,
+  "checked_citations_total": 80,
+  "flagged_citations_total": 2,
+  "answers_with_flagged_citations": 1,
+  "answers_missing_citations": 0,
+  "no_valid_citations_refusals": 1,
+  "per_question": [
+    {
+      "id": 16,
+      "type": "single_function",
+      "question": "How does Requests pick up credentials from my ~/.netrc file?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 7,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:231-280",
+        "utils.py:237-242",
+        "utils.py:248-253",
+        "utils.py:255-267",
+        "sessions.py:330-332",
+        "sessions.py:539-541",
+        "sessions.py:328-332"
+      ],
+      "invalid_citations": [],
+      "answer": "Requests picks up credentials from a `.netrc` file using the `get_netrc_auth` function [utils.py:231-280]. \n\nSpecifically:\n- It checks the `NETRC` environment variable for a custom path, and if not set, it defaults to checking `~/.netrc` (via `NETRC_FILES`) [utils.py:237-242].\n- It expands user directories (`~`) and checks if the file exists [utils.py:248-253].\n- It parses the hostname from the request URL and attempts to retrieve authenticators from the netrc file for that host [utils.py:255-267].\n- If found, it returns a login and password tuple which is then used to prepare the request's authentication [utils.py:231-280, sessions.py:330-332, sessions.py:539-541].\n\nThis lookup occurs during request preparation (when `trust_env` is enabled and no explicit auth is provided) [sessions.py:539-541] and also when rebuilding authentication during redirects [sessions.py:328-332]."
+    },
+    {
+      "id": 17,
+      "type": "single_function",
+      "question": "What cleans up a URL containing raw spaces or odd percent-escapes before it is sent?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 2,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:704-723",
+        "models.py:483-563"
+      ],
+      "invalid_citations": [],
+      "answer": "The `requote_uri` function cleans up a URI by passing it through an unquote/quote cycle (using `unquote_unreserved` and `quote`) to ensure it is fully and consistently quoted [utils.py:704-723]. This function is called during URL preparation (`PreparedRequest.prepare_url`) before the URL is sent [models.py:483-563]."
+    },
+    {
+      "id": 18,
+      "type": "single_function",
+      "question": "How do I register a custom transport adapter for one URL prefix?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:888-897"
+      ],
+      "invalid_citations": [],
+      "answer": "To register a custom transport adapter for a specific URL prefix, you can use the `mount` method on a `Session` object, passing the URL prefix and the adapter instance as arguments [sessions.py:888-897]:\n\n```python\ns = requests.Session()\nadapter = MyCustomAdapter()\ns.mount('https://example.com/path', adapter)\n```"
+    },
+    {
+      "id": 19,
+      "type": "single_function",
+      "question": "I'm tailing a big streamed log endpoint: what do I call to get each line as it arrives?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "models.py:994-1004"
+      ],
+      "invalid_citations": [],
+      "answer": "You can call `Response.iter_lines()` to iterate over the response data one line at a time [models.py:994-1004]."
+    },
+    {
+      "id": 20,
+      "type": "single_function",
+      "question": "Through a plain-http proxy the request line carries the whole URL: where is that decision made?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "adapters.py:565-597"
+      ],
+      "invalid_citations": [],
+      "answer": "That decision is made in `HTTPAdapter.request_url` within `adapters.py`, where it checks if it is a proxied HTTP request (using `proxy` and a scheme other than \"https\") and not using a SOCKS proxy, and if so, sets the URL to the full URL (`urldefragauth(request.url)`) instead of just the path portion [adapters.py:565-597]."
+    },
+    {
+      "id": 21,
+      "type": "single_function",
+      "question": "When I set proxies={'https': ...}, where is the object that tunnels through it created, and how are SOCKS proxies handled?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 1,
+      "gold_in_top_k": 0,
+      "missing_gold": [
+        "adapters.py::HTTPAdapter.proxy_manager_for"
+      ],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 22,
+      "type": "single_function",
+      "question": "Which module-level function opens and then closes a throwaway Session when I call requests.post()?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 23,
+      "type": "single_function",
+      "question": "What happens to a file-like request body when a redirect means it must be sent again?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 2,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:1139-1155",
+        "sessions.py:127-392"
+      ],
+      "invalid_citations": [],
+      "answer": "When a redirect means a request must be sent again, the file pointer for a file-like request body is moved back to its recorded starting position (rewound) using its `seek` method and the recorded `_body_position` so it can be read again [utils.py:1139-1155, sessions.py:127-392]. If the body cannot be rewound (e.g., if an `OSError` occurs or `seek` is not available), an `UnrewindableBodyError` is raised [utils.py:1139-1155]."
+    },
+    {
+      "id": 24,
+      "type": "single_function",
+      "question": "How does Requests work out the length of a file or stream body?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 7,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:160-228",
+        "utils.py:164-167",
+        "utils.py:169-170",
+        "utils.py:172-173",
+        "utils.py:175-187",
+        "utils.py:202-206",
+        "utils.py:211-221"
+      ],
+      "invalid_citations": [],
+      "answer": "Requests determines the length of a file or stream body using a helper function called `super_len()` [utils.py:160-228, models.py:611]. It calculates the length by checking the object's properties or methods in the following order:\n\n1. **Strings**: If the object is a string (and not urllib3 2.x+), it encodes it to UTF-8 [utils.py:164-167].\n2. **`__len__`**: If the object has a `__len__` attribute, it uses `len(o)` [utils.py:169-170].\n3. **`len` attribute**: If the object has a `.len` attribute, it uses `o.len` [utils.py:172-173].\n4. **`fileno` (File descriptor)**: If the object has a `fileno()` method, it attempts to retrieve the file size using `os.fstat(fileno).st_size` [utils.py:175-187].\n5. **`tell` and `seek`**: If the object supports `.tell()`, it gets the current position [utils.py:202-206]. If it also supports `.seek()` and `total_length` is not yet determined, it seeks to the end of the file (`o.seek(0, 2)`), gets the length via `.tell()`, and then seeks back to the original position (`o.seek(current_position)`) [utils.py:211-221].\n\nFinally, `super_len()` returns `max(0, total_length - current_position)` [utils.py:228]."
+    },
+    {
+      "id": 25,
+      "type": "single_function",
+      "question": "How is the filename guessed for a file object I upload?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 2,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:283-287",
+        "models.py:182-241"
+      ],
+      "invalid_citations": [],
+      "answer": "The filename for an uploaded file object is guessed by checking the object's `name` attribute using `guess_filename()` [utils.py:283-287, models.py:182-241]. \n\nSpecifically, `guess_filename()` gets the `name` attribute of the object, verifies that it is a string or bytes, and ensures it does not start with `<` or end with `>` before returning its base name via `os.path.basename(name)` [utils.py:283-287]. If no filename can be guessed this way, it falls back to the dictionary key (`k`) associated with the file [models.py:182-241]."
+    },
+    {
+      "id": 26,
+      "type": "multi_function",
+      "question": "What controls how many keep-alive connections a Session reuses per host?",
+      "refused": true,
+      "refusal_reason": "no_valid_citations",
+      "gold_count": 2,
+      "gold_in_top_k": 0,
+      "missing_gold": [
+        "adapters.py::HTTPAdapter.__init__",
+        "adapters.py::HTTPAdapter.init_poolmanager"
+      ],
+      "checked_citations": 0,
+      "flagged_citations": 2,
+      "valid_citations": [],
+      "invalid_citations": [
+        "adapters.py:18-19",
+        "adapters.py:53-59"
+      ],
+      "answer": "I cannot verify this answer against the retrieved code, so I am refusing to respond."
+    },
+    {
+      "id": 27,
+      "type": "single_function",
+      "question": "How are credentials written inside a URL like https://user:pass@host extracted?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "utils.py:1070-1084"
+      ],
+      "invalid_citations": [],
+      "answer": "Credentials written inside a URL are extracted using the `get_auth_from_url` function, which parses the URL and extracts the username and password into a tuple after unquoting them [utils.py:1070-1084]."
+    },
+    {
+      "id": 28,
+      "type": "single_function",
+      "question": "What does the bug-report helper collect about my environment?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 7,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "help.py:126-128",
+        "help.py:67-78",
+        "help.py:101-102",
+        "help.py:88-94",
+        "help.py:95-97",
+        "help.py:98-100",
+        "help.py:113-115"
+      ],
+      "invalid_citations": [],
+      "answer": "The bug-report helper collects the following information about your environment in a JSON dictionary [help.py:126-128]:\n\n* **Platform info**: System name and release (handled gracefully with \"Unknown\" if an `OSError` occurs) [help.py:67-78].\n* **Implementation info**: Details from `_implementation()` [help.py:80].\n* **System SSL**: OpenSSL version number (`system_ssl_info`) [help.py:101-102, 106].\n* **Library versions and usage flags**:\n  * `urllib3` version [help.py:81]\n  * `charset_normalizer` version and whether it is being used (determined if `chardet` is `None`) [help.py:82, 85, 108]\n  * `chardet` version [help.py:83, 86, 110]\n  * `pyOpenSSL` version and its OpenSSL version, along with a boolean flag indicating if it is in use (`using_pyopenssl`) [help.py:88-94, 104, 107]\n  * `cryptography` version [help.py:95-97, 111]\n  * `idna` version [help.py:98-100, 112]\n  * `requests` version [help.py:113-115]"
+    },
+    {
+      "id": 29,
+      "type": "single_function",
+      "question": "Where does the requests.codes lookup table (codes.ok, codes.not_found) get populated?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 1,
+      "gold_in_top_k": 1,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "status_codes.py:109-125"
+      ],
+      "invalid_citations": [],
+      "answer": "The `requests.codes` lookup table gets populated by the `_init()` function, which iterates over items in `_codes` and uses `setattr(codes, title, code)` and `setattr(codes, title.upper(), code)` to set the attributes [status_codes.py:109-125]."
+    },
+    {
+      "id": 30,
+      "type": "multi_function",
+      "question": "Why does response.headers ignore capitalization on lookup but still show the original casing when I iterate?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 3,
+      "gold_in_top_k": 0,
+      "missing_gold": [
+        "structures.py::CaseInsensitiveDict.__setitem__",
+        "structures.py::CaseInsensitiveDict.__getitem__",
+        "structures.py::CaseInsensitiveDict.__iter__"
+      ],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 31,
+      "type": "multi_function",
+      "question": "How does digest authentication run end to end, from the 401 challenge to the retried request?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 3,
+      "gold_in_top_k": 3,
+      "missing_gold": [],
+      "checked_citations": 14,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "auth.py:321-343",
+        "auth.py:273-286",
+        "auth.py:279-285",
+        "auth.py:286-289",
+        "auth.py:289-296",
+        "auth.py:295-307",
+        "auth.py:157-164",
+        "auth.py:166-202",
+        "auth.py:214-220",
+        "auth.py:222-233",
+        "auth.py:235-242",
+        "auth.py:246-264",
+        "auth.py:307-312",
+        "auth.py:312-316"
+      ],
+      "invalid_citations": [],
+      "answer": "Based on the provided code, digest authentication runs end-to-end through the following steps:\n\n1. **Initial Request & Hook Registration**: When `HTTPDigestAuth.__call__` is invoked on a request, it initializes per-thread state, checks if a last nonce is saved, and registers `handle_401` and `handle_redirect` response hooks [auth.py:321-343].\n2. **Handling the 401 Challenge**: When the server responds with a 4xx status code, the `handle_401` method is triggered [auth.py:273-286]. If the response status code is between 400 and 500, any file position indicator of the request body is rewound using `seek` if `pos` is set [auth.py:279-285].\n3. **Checking Authenticate Headers**: The method checks if the `www-authenticate` header contains \"digest\" and ensures `num_401_calls` is less than 2 [auth.py:286-289]. It then increments the call counter, parses the challenge dictionary from the header, consumes the response content, and closes the original connection [auth.py:289-296].\n4. **Preparing the Retried Request**: A copy of the original request is made, cookies are extracted and prepared, and `build_digest_header` is called using the request's method and URL to generate the digest response string [auth.py:295-307].\n5. **Building the Digest Header (`build_digest_header`)**: \n   - Extracts parameters like `realm`, `nonce`, `qop`, `algorithm`, and `opaque` from the challenge [auth.py:157-164].\n   - Selects the appropriate hashing algorithm (such as MD5, SHA, SHA-256, or SHA-512) [auth.py:166-202].\n   - Computes `HA1` using the username, realm, and password, and `HA2` using the method and path [auth.py:214-220].\n   - Handles nonce counts (`ncvalue`) and generates a client nonce (`cnonce`) [auth.py:222-233].\n   - Computes the response digest (`respdig`) using `KD` based on whether `qop` is specified [auth.py:235-242].\n   - Constructs and returns the final `Digest` authorization header string [auth.py:246-264].\n6. **Sending the Retried Request**: The `Authorization` header on the copied prepared request is populated with the digest string, and the request is sent via `r.connection.send(prep, **kwargs)` [auth.py:307-312]. Finally, the original response is appended to the new response's history, the request reference is updated, and the new response is returned [auth.py:312-316]."
+    },
+    {
+      "id": 32,
+      "type": "multi_function",
+      "question": "How do cookies from one response end up on the next request in the same Session?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 4,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "cookies.py::merge_cookies",
+        "models.py::PreparedRequest.prepare_cookies",
+        "cookies.py::get_cookie_header"
+      ],
+      "checked_citations": 2,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:785-794",
+        "sessions.py:511-555"
+      ],
+      "invalid_citations": [],
+      "answer": "When a response is received in a `Session`, its cookies are extracted and persisted into the session's cookie jar (`self.cookies`) inside the `Session.send()` method by calling `extract_cookies_to_jar(self.cookies, request, r.raw)` (and similarly for any history/redirect responses) [sessions.py:785-794]. \n\nThen, when the next request is made, `Session.prepare_request()` merges the session's cookies (`self.cookies`) into the new request's cookies via `merge_cookies()` to ensure they are sent with the subsequent request [sessions.py:511-555]."
+    },
+    {
+      "id": 33,
+      "type": "multi_function",
+      "question": "How do per-request headers and params get combined with Session-level defaults?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "sessions.py::merge_setting"
+      ],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:511-555"
+      ],
+      "invalid_citations": [],
+      "answer": "Per-request headers and parameters are combined with Session-level defaults using `merge_setting` inside `Session.prepare_request()`, where `request.headers` is merged with `self.headers` (using `CaseInsensitiveDict`), and `request.params` is merged with `self.params` [sessions.py:511-555]."
+    },
+    {
+      "id": 34,
+      "type": "multi_function",
+      "question": "How does streaming a download in chunks work, including decoding each chunk to text?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 2,
+      "missing_gold": [],
+      "checked_citations": 7,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "models.py:914-977",
+        "models.py:935-947",
+        "models.py:948-955",
+        "utils.py:594-604",
+        "utils.py:605-608",
+        "utils.py:609-610",
+        "utils.py:598-600"
+      ],
+      "invalid_citations": [],
+      "answer": "Streaming a download in chunks is handled via the `Response.iter_content` method, which avoids reading the entire response content into memory at once when `stream=True` [models.py:914-977]. \n\n1. **Chunk Generation:** \n   - If `self.raw` has a `stream` method (such as with urllib3), it yields data chunks directly from `self.raw.stream(chunk_size, decode_content=True)` [models.py:935-947].\n   - Otherwise, it reads from a standard file-like object in a loop using `self.raw.read(chunk_size)` until no more chunks are returned [models.py:948-955].\n\n2. **Decoding Chunks to Text:**\n   - If the `decode_unicode` parameter is set to `True`, the generated byte chunks are passed to the `stream_decode_response_unicode` function [models.py:914, 974].\n   - Inside `stream_decode_response_unicode`, if `r.encoding` is specified, an incremental decoder is retrieved via `codecs.getincrementaldecoder(r.encoding)(errors=\"replace\")` [utils.py:594-604].\n   - Each chunk from the iterator is passed to `decoder.decode(chunk)`, and any resulting text value (`rv`) is yielded [utils.py:605-608].\n   - Finally, a final flush `decoder.decode(b\"\", final=True)` is performed to yield any remaining decoded text [utils.py:609-610]. If `r.encoding` is `None`, the original chunks are yielded without Unicode decoding [utils.py:598-600]."
+    },
+    {
+      "id": 35,
+      "type": "multi_function",
+      "question": "How does Requests choose the encoding it uses to turn response bytes into text?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 3,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "models.py::Response.apparent_encoding",
+        "utils.py::get_encoding_from_headers"
+      ],
+      "checked_citations": 5,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "models.py:1053-1070",
+        "models.py:864-871",
+        "models.py:1053-1074",
+        "models.py:1053-1085",
+        "models.py:1091-1124"
+      ],
+      "invalid_citations": [],
+      "answer": "When turning response bytes into text via the `Response.text` property, Requests chooses the encoding using the following logic:\n\n1. It first checks `self.encoding` [models.py:1053-1070]. If `r.encoding` has been manually set, that encoding is used.\n2. If `self.encoding` is `None`, it falls back to auto-detecting the encoding using `self.apparent_encoding` (which relies on `charset_normalizer` or `chardet`) [models.py:864-871, models.py:1053-1074].\n3. If an encoding lookup/TypeError occurs or if no encoding can be determined, it falls back to using `\"utf-8\"` (with error replacement) [models.py:1053-1085].\n\nAdditionally, when decoding a JSON response body via `Response.json()`, if `self.encoding` is not set and the content length is greater than 3, it attempts to detect UTF-8, -16, or -32 using `guess_json_utf(self.content)` before falling back to `self.text` [models.py:1091-1124]."
+    },
+    {
+      "id": 36,
+      "type": "multi_function",
+      "question": "After urllib3 hands back its raw reply, where do status code, headers, encoding and cookies get copied onto the object I receive?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 2,
+      "missing_gold": [],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "adapters.py:365-401"
+      ],
+      "invalid_citations": [],
+      "answer": "The status code, headers, encoding, and cookies are copied onto the `Response` object inside the `HTTPAdapter.build_response` method [adapters.py:365-401]:\n\n* **Status code:** Copied from `resp.status` via `getattr(resp, \"status\", None)` onto `response.status_code` [adapters.py:378].\n* **Headers:** Copied from `resp.headers` into a `CaseInsensitiveDict` assigned to `response.headers` [adapters.py:381].\n* **Encoding:** Determined using `get_encoding_from_headers(response.headers)` and assigned to `response.encoding` [adapters.py:384].\n* **Cookies:** Extracted from the server response into the cookie jar via `extract_cookies_to_jar(response.cookies, req, resp)` [adapters.py:393]."
+    },
+    {
+      "id": 37,
+      "type": "multi_function",
+      "question": "I set REQUESTS_CA_BUNDLE and also pass cert=(client.crt, client.key): where do these end up configuring TLS on the connection?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 2,
+      "missing_gold": [],
+      "checked_citations": 5,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:831-868",
+        "adapters.py:403-453",
+        "adapters.py:85-119",
+        "adapters.py:307-363",
+        "adapters.py:634-748"
+      ],
+      "invalid_citations": [],
+      "answer": "When `REQUESTS_CA_BUNDLE` is set (and `verify` is `True` or `None`), it is used as the `verify` value [sessions.py:831-868]. \n\nBoth `verify` (incorporating `REQUESTS_CA_BUNDLE`) and `cert` end up configuring TLS on the connection via two main mechanisms:\n\n1. **PoolKey Attributes (`pool_kwargs`)**: During connection selection via `build_connection_pool_key_attributes` / `_urllib3_request_context`, the settings populate pool keyword arguments:\n   - If `verify` is a string (like `REQUESTS_CA_BUNDLE`), either `pool_kwargs[\"ca_certs\"]` is set to the file path (if it's not a directory) or `pool_kwargs[\"ca_cert_dir\"]` is set (if it is a directory) [adapters.py:403-453, adapters.py:85-119].\n   - `pool_kwargs[\"cert_reqs\"]` is set (typically `\"CERT_REQUIRED\"` unless `verify` is `False`) [adapters.py:85-119].\n   - If `cert` is specified as a tuple `(client.crt, client.key)`, `pool_kwargs[\"cert_file\"]` is set to `client.crt` and `pool_kwargs[\"key_file\"]` is set to `client.key` [adapters.py:85-119].\n\n2. **Connection Attributes (`cert_verify`)**: During the adapter's `send` method, `self.cert_verify(conn, request.url, verify, cert)` directly sets attributes on the urllib3 connection object (`conn`) [adapters.py:307-363, adapters.py:634-748]:\n   - `conn.cert_reqs` is set to `\"CERT_REQUIRED\"` (or `\"CERT_NONE\"` if verification is disabled) [adapters.py:307-363].\n   - `conn.ca_certs` or `conn.ca_cert_dir` is assigned the `verify` bundle path or directory [adapters.py:307-363].\n   - `conn.cert_file` and `conn.key_file` are assigned from the `cert` tuple (`client.crt` and `client.key`) [adapters.py:307-363]."
+    },
+    {
+      "id": 38,
+      "type": "multi_function",
+      "question": "How do max_retries and timeouts behave when the connection to the server fails?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 2,
+      "missing_gold": [],
+      "checked_citations": 7,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "adapters.py:168-169",
+        "adapters.py:169-172",
+        "adapters.py:172-173",
+        "adapters.py:651-657",
+        "adapters.py:682-689",
+        "adapters.py:706-710",
+        "exceptions.py:91-95"
+      ],
+      "invalid_citations": [],
+      "answer": "Regarding `max_retries`:\n- It specifies the maximum number of retries each connection should attempt [adapters.py:168-169].\n- This applies only to failed DNS lookups, socket connections, and connection timeouts, and never to requests where data has made it to the server [adapters.py:169-172].\n- By default, Requests does not retry failed connections (`Retry(0, read=False)`) [adapters.py:172-173, adapters.py:207].\n\nRegarding `timeouts`:\n- The `timeout` parameter specifies how long to wait for the server to send data before giving up, accepted as a float, a `(connect timeout, read timeout)` tuple, or a `urllib3 Timeout` object [adapters.py:651-657].\n- When passed as a tuple `(connect, read)`, it resolves into a `TimeoutSauce` with separate connect and read timeouts [adapters.py:682-689].\n- If the request times out while trying to connect to the remote server, a `ConnectTimeout` error is raised [adapters.py:706-710, exceptions.py:91-95]."
+    },
+    {
+      "id": 39,
+      "type": "multi_function",
+      "question": "How does a hook I pass get registered and later fired when the response arrives?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 3,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "models.py::RequestHooksMixin.register_hook",
+        "models.py::PreparedRequest.prepare_hooks"
+      ],
+      "checked_citations": 2,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "models.py:254-270",
+        "hooks.py:32-47"
+      ],
+      "invalid_citations": [],
+      "answer": "**Registration:**\nA hook can be properly registered to an event using the `register_hook` method, which checks if the event is supported and appends the callable hook (or extends the hook list with callables if an iterable is passed) to `self.hooks[event]` [models.py:254-270].\n\n**Firing:**\nWhen the response arrives, hooks are fired (dispatched) during `Session.send()` after the adapter sends the request and returns the response object `r` [sessions.py:752, 786-788]. Specifically, `dispatch_hook` is called with the `\"response\"` key, the request's hooks, and the response object `r`:\n```python\nr = dispatch_hook(\"response\", hooks, r, **kwargs)\n```\n[sessions.py:788]\n\nInside `dispatch_hook`, the hook list for the given key is retrieved, and each hook is executed by passing the response data (`hook_data`) and `**kwargs` to it [hooks.py:32-47]:\n```python\n_hook_data = hook(hook_data, **kwargs)\n```\n[hooks.py:44]"
+    },
+    {
+      "id": 40,
+      "type": "multi_function",
+      "question": "How is the final request URL built from a base URL plus a params dict?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 2,
+      "gold_in_top_k": 0,
+      "missing_gold": [
+        "models.py::PreparedRequest.prepare_url",
+        "models.py::RequestEncodingMixin._encode_params"
+      ],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 41,
+      "type": "multi_function",
+      "question": "How does Requests keep proxy settings correct when a redirect lands on a different host?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 2,
+      "missing_gold": [],
+      "checked_citations": 3,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:270-271",
+        "sessions.py:334-368",
+        "utils.py:911-939"
+      ],
+      "invalid_citations": [],
+      "answer": "When a redirect occurs, Requests keeps proxy settings correct by calling `rebuild_proxies()` on the prepared request during each step of resolving the redirect [sessions.py:270-271, sessions.py:334-368]. \n\nSpecifically, `rebuild_proxies()` performs the following actions:\n- Re-evaluates the proxy configuration by considering environment variables and checking whether the new redirect URL is covered by `NO_PROXY` via `resolve_proxies()` (stripping proxy configuration if bypassed, or setting missing proxy keys for the new URL) [sessions.py:334-368, utils.py:911-939].\n- Removes any existing `Proxy-Authorization` header to prevent leaking credentials [sessions.py:334-368].\n- Replaces the `Proxy-Authorization` header with basic authentication derived from the new proxy configuration when applicable (for non-HTTPS schemes) [sessions.py:334-368]."
+    },
+    {
+      "id": 42,
+      "type": "multi_function",
+      "question": "How does a Request object become a sendable PreparedRequest inside a Session?",
+      "refused": false,
+      "refusal_reason": "",
+      "gold_count": 2,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "models.py::PreparedRequest.prepare"
+      ],
+      "checked_citations": 1,
+      "flagged_citations": 0,
+      "valid_citations": [
+        "sessions.py:511-555"
+      ],
+      "invalid_citations": [],
+      "answer": "A `Request` object becomes a sendable `PreparedRequest` inside a `Session` through the `Session.prepare_request()` method [sessions.py:511-555]. \n\nThis method constructs a `PreparedRequest` by merging settings from the `Request` instance and the `Session` (such as cookies, authentication, headers, parameters, and hooks) and then calling the `PreparedRequest.prepare()` method with these combined values [sessions.py:511-555]."
+    },
+    {
+      "id": 43,
+      "type": "multi_function",
+      "question": "What cleans up the connection when I use a response in a with-block?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 2,
+      "gold_in_top_k": 1,
+      "missing_gold": [
+        "models.py::Response.__exit__"
+      ],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 44,
+      "type": "unanswerable",
+      "question": "How does Requests cache responses on disk between runs?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 45,
+      "type": "unanswerable",
+      "question": "How do I send a GraphQL query using a built-in Requests helper?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 46,
+      "type": "unanswerable",
+      "question": "How does Requests automatically refresh an expired OAuth2 access token?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 47,
+      "type": "unanswerable",
+      "question": "Does Requests have a built-in rate limiter to throttle requests per second?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 48,
+      "type": "unanswerable",
+      "question": "How do I parse an HTML response into a DOM tree using Requests?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 49,
+      "type": "unanswerable",
+      "question": "How does Requests send many requests in parallel with a thread pool?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    },
+    {
+      "id": 50,
+      "type": "unanswerable",
+      "question": "How does Requests validate a JSON response against a schema?",
+      "refused": true,
+      "refusal_reason": "llm_insufficient_evidence",
+      "gold_count": 0,
+      "gold_in_top_k": 0,
+      "missing_gold": [],
+      "checked_citations": 0,
+      "flagged_citations": 0,
+      "valid_citations": [],
+      "invalid_citations": [],
+      "answer": "I don't have enough evidence in the retrieved code to answer this question."
+    }
+  ],
+  "duration_s": 159.5,
+  "labels_version": "post_Q26_Q40_fix"
+}

@@ -1,0 +1,66 @@
+[
+  {
+    "id": 101,
+    "question": "How does Requests resume an interrupted download?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "resume_incomplete in status_codes.py"
+  },
+  {
+    "id": 102,
+    "question": "How does Requests verify a downloaded file's checksum?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "hashlib in digest auth"
+  },
+  {
+    "id": 103,
+    "question": "How does Requests follow HTML meta-refresh redirects?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "<meta in charset sniffer"
+  },
+  {
+    "id": 104,
+    "question": "How does Requests save cookies to disk between runs?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "persist in sessions docstring"
+  },
+  {
+    "id": 105,
+    "question": "How does Requests sign requests with AWS Signature V4?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "auth module"
+  },
+  {
+    "id": 106,
+    "question": "How does Requests rotate through a list of proxies?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "proxy code"
+  },
+  {
+    "id": 107,
+    "question": "How does Requests support HTTP pipelining?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "absent feature"
+  },
+  {
+    "id": 108,
+    "question": "How does Requests decode Brotli responses in this source?",
+    "relevant": [],
+    "type": "unanswerable",
+    "split": "hard_unanswerable",
+    "trap": "urllib3 handles it, not Requests source"
+  }
+]
